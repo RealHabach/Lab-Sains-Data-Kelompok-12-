@@ -1,0 +1,10 @@
+SUMBER       : Dataset SubRide Mendeley Data [https://data.mendeley.com/datasets/3gsbkm8p8r/2]
+TANGGAL AMBIL: 27 November 2026
+CARA AMBIL   : Undul manual
+PARAMETER    : Kata kunci dan rating
+JUMLAH BARIS : mentah [2678] → bersih [n]
+LISENSI/ATURAN: [lisensi atau aturan layanan]
+ANONIMISASI  : Data ulasan aplikasi Grab dan Maxim
+AI YANG DIPAKAI: [model + versi + prompt]
+VALIDASI     : [diisi di P9: n sampel, akurasi]
+KETERBATASAN : [apa yang tidak tercakup]
