@@ -1,0 +1,5 @@
+Laporan Analisis & Preprocessing
+=================================
+Total data awal: 1339
+Total data setelah cleaning: 1338
+Rasio ulasan subjektif: 67.71%

@@ -1,0 +1,141 @@
+app,sentiment,complaint_aspect,count
+Gojek,Negatif,Aplikasi,39
+Gojek,Negatif,"Aplikasi, Harga",16
+Gojek,Negatif,"Aplikasi, Pelayanan",3
+Gojek,Negatif,"Aplikasi, Pembayaran",4
+Gojek,Negatif,Harga,28
+Gojek,Negatif,"Harga, Pelayanan",3
+Gojek,Negatif,"Harga, Pembayaran",5
+Gojek,Negatif,Lainnya,64
+Gojek,Negatif,Pelayanan,1
+Gojek,Negatif,"Pelayanan, Pembayaran",1
+Gojek,Negatif,Pembayaran,9
+Gojek,Negatif,Pengemudi,150
+Gojek,Negatif,"Pengemudi, Aplikasi",52
+Gojek,Negatif,"Pengemudi, Aplikasi, Harga",11
+Gojek,Negatif,"Pengemudi, Aplikasi, Harga, Pelayanan",1
+Gojek,Negatif,"Pengemudi, Aplikasi, Harga, Pembayaran",7
+Gojek,Negatif,"Pengemudi, Aplikasi, Pelayanan",8
+Gojek,Negatif,"Pengemudi, Aplikasi, Pelayanan, Pembayaran",1
+Gojek,Negatif,"Pengemudi, Aplikasi, Pembayaran",7
+Gojek,Negatif,"Pengemudi, Harga",33
+Gojek,Negatif,"Pengemudi, Harga, Pelayanan",2
+Gojek,Negatif,"Pengemudi, Harga, Pelayanan, Pembayaran",1
+Gojek,Negatif,"Pengemudi, Harga, Pembayaran",11
+Gojek,Negatif,"Pengemudi, Pelayanan",10
+Gojek,Negatif,"Pengemudi, Pembayaran",6
+Gojek,Netral,Aplikasi,5
+Gojek,Netral,"Aplikasi, Pembayaran",1
+Gojek,Netral,Harga,10
+Gojek,Netral,"Harga, Pembayaran",1
+Gojek,Netral,Lainnya,14
+Gojek,Netral,Pengemudi,22
+Gojek,Netral,"Pengemudi, Aplikasi",6
+Gojek,Netral,"Pengemudi, Aplikasi, Harga",2
+Gojek,Netral,"Pengemudi, Harga",10
+Gojek,Netral,"Pengemudi, Pelayanan",2
+Gojek,Netral,"Pengemudi, Pembayaran",1
+Gojek,Positif,Aplikasi,17
+Gojek,Positif,"Aplikasi, Harga",10
+Gojek,Positif,"Aplikasi, Pelayanan",2
+Gojek,Positif,"Aplikasi, Pembayaran",1
+Gojek,Positif,Harga,19
+Gojek,Positif,"Harga, Pelayanan",1
+Gojek,Positif,Lainnya,32
+Gojek,Positif,Pelayanan,8
+Gojek,Positif,Pembayaran,3
+Gojek,Positif,Pengemudi,49
+Gojek,Positif,"Pengemudi, Aplikasi",24
+Gojek,Positif,"Pengemudi, Aplikasi, Harga",4
+Gojek,Positif,"Pengemudi, Aplikasi, Harga, Pelayanan",1
+Gojek,Positif,"Pengemudi, Aplikasi, Harga, Pembayaran",1
+Gojek,Positif,"Pengemudi, Aplikasi, Pelayanan",5
+Gojek,Positif,"Pengemudi, Harga",23
+Gojek,Positif,"Pengemudi, Harga, Pelayanan",2
+Gojek,Positif,"Pengemudi, Pelayanan",5
+Gojek,Positif,"Pengemudi, Pembayaran",1
+Grab,Negatif,Aplikasi,12
+Grab,Negatif,"Aplikasi, Harga",5
+Grab,Negatif,"Aplikasi, Pelayanan",1
+Grab,Negatif,"Aplikasi, Pembayaran",2
+Grab,Negatif,Harga,8
+Grab,Negatif,"Harga, Pembayaran",1
+Grab,Negatif,Lainnya,15
+Grab,Negatif,Pelayanan,1
+Grab,Negatif,Pembayaran,2
+Grab,Negatif,Pengemudi,60
+Grab,Negatif,"Pengemudi, Aplikasi",29
+Grab,Negatif,"Pengemudi, Aplikasi, Harga",6
+Grab,Negatif,"Pengemudi, Aplikasi, Harga, Pembayaran",2
+Grab,Negatif,"Pengemudi, Aplikasi, Pelayanan",4
+Grab,Negatif,"Pengemudi, Aplikasi, Pelayanan, Pembayaran",1
+Grab,Negatif,"Pengemudi, Harga",11
+Grab,Negatif,"Pengemudi, Harga, Pelayanan",2
+Grab,Negatif,"Pengemudi, Harga, Pembayaran",3
+Grab,Negatif,"Pengemudi, Pelayanan",9
+Grab,Negatif,"Pengemudi, Pembayaran",2
+Grab,Netral,Aplikasi,3
+Grab,Netral,"Aplikasi, Harga",2
+Grab,Netral,Lainnya,2
+Grab,Netral,Pembayaran,1
+Grab,Netral,Pengemudi,14
+Grab,Netral,"Pengemudi, Aplikasi",9
+Grab,Netral,"Pengemudi, Aplikasi, Harga",2
+Grab,Netral,"Pengemudi, Harga",2
+Grab,Netral,"Pengemudi, Harga, Pembayaran",1
+Grab,Netral,"Pengemudi, Pelayanan",1
+Grab,Netral,"Pengemudi, Pembayaran",2
+Grab,Positif,Aplikasi,6
+Grab,Positif,"Aplikasi, Harga",2
+Grab,Positif,"Aplikasi, Pelayanan",1
+Grab,Positif,Harga,6
+Grab,Positif,Lainnya,16
+Grab,Positif,Pelayanan,1
+Grab,Positif,Pengemudi,32
+Grab,Positif,"Pengemudi, Aplikasi",8
+Grab,Positif,"Pengemudi, Aplikasi, Harga",5
+Grab,Positif,"Pengemudi, Aplikasi, Pelayanan",2
+Grab,Positif,"Pengemudi, Harga",10
+Grab,Positif,"Pengemudi, Harga, Pembayaran",1
+Grab,Positif,"Pengemudi, Pelayanan",7
+Grab,Positif,"Pengemudi, Pelayanan, Pembayaran",1
+Grab,Positif,"Pengemudi, Pembayaran",2
+Maxim,Negatif,Aplikasi,5
+Maxim,Negatif,"Aplikasi, Harga",1
+Maxim,Negatif,Harga,1
+Maxim,Negatif,"Harga, Pelayanan",2
+Maxim,Negatif,"Harga, Pelayanan, Pembayaran",1
+Maxim,Negatif,Lainnya,10
+Maxim,Negatif,Pengemudi,40
+Maxim,Negatif,"Pengemudi, Aplikasi",20
+Maxim,Negatif,"Pengemudi, Aplikasi, Harga",10
+Maxim,Negatif,"Pengemudi, Aplikasi, Harga, Pelayanan",1
+Maxim,Negatif,"Pengemudi, Aplikasi, Pelayanan, Pembayaran",1
+Maxim,Negatif,"Pengemudi, Aplikasi, Pembayaran",5
+Maxim,Negatif,"Pengemudi, Harga",9
+Maxim,Negatif,"Pengemudi, Harga, Pembayaran",2
+Maxim,Negatif,"Pengemudi, Pelayanan",6
+Maxim,Negatif,"Pengemudi, Pembayaran",1
+Maxim,Netral,Lainnya,1
+Maxim,Netral,Pengemudi,10
+Maxim,Netral,"Pengemudi, Aplikasi",4
+Maxim,Netral,"Pengemudi, Aplikasi, Harga",1
+Maxim,Netral,"Pengemudi, Aplikasi, Harga, Pembayaran",2
+Maxim,Netral,"Pengemudi, Harga",3
+Maxim,Netral,"Pengemudi, Pembayaran",1
+Maxim,Positif,Aplikasi,8
+Maxim,Positif,"Aplikasi, Harga",2
+Maxim,Positif,Harga,2
+Maxim,Positif,"Harga, Pelayanan",1
+Maxim,Positif,Lainnya,9
+Maxim,Positif,Pelayanan,1
+Maxim,Positif,Pembayaran,2
+Maxim,Positif,Pengemudi,61
+Maxim,Positif,"Pengemudi, Aplikasi",13
+Maxim,Positif,"Pengemudi, Aplikasi, Harga",3
+Maxim,Positif,"Pengemudi, Aplikasi, Harga, Pelayanan",1
+Maxim,Positif,"Pengemudi, Aplikasi, Pelayanan",3
+Maxim,Positif,"Pengemudi, Harga",13
+Maxim,Positif,"Pengemudi, Harga, Pelayanan",3
+Maxim,Positif,"Pengemudi, Harga, Pembayaran",1
+Maxim,Positif,"Pengemudi, Pelayanan",8
