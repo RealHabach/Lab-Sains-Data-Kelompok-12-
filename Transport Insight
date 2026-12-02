@@ -1,0 +1,2832 @@
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import {
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
+  PieChart, Pie, Cell, ReferenceLine, LabelList
+} from 'recharts';
+import {
+  LayoutDashboard, MessageSquareText, AlertTriangle, Target, Eye, Database,
+  FolderCog, Upload, CheckCircle2, XCircle, AlertCircle, Search, Download,
+  RotateCcw, Filter, ChevronLeft, ChevronRight, ArrowUpDown, FileText,
+  TrendingDown, TrendingUp, Info, Award, Layers, ShieldAlert, Sparkles, BookOpen
+} from 'lucide-react';
+
+// ============================================================================
+// 1. DESIGN TOKENS & CONSTANTS
+// ============================================================================
+const COLORS = {
+  navy: '#142B49',
+  primaryBlue: '#3979B9',
+  lightBlue: '#EAF2FA',
+  positiveGreen: '#16A36A',
+  negativeRed: '#DC5555',
+  neutralOrange: '#E8AD42',
+  background: '#F6F8FB',
+  text: '#202B3C',
+  slateMuted: '#64748B',
+  border: '#E2E8F0',
+  apps: {
+    Gojek: '#16A36A',
+    Grab: '#00B14F',
+    Maxim: '#E8AD42',
+    Other: '#64748B'
+  }
+};
+
+const CORE_ASPECTS = ['Pengemudi', 'Aplikasi', 'Harga', 'Pelayanan', 'Pembayaran'];
+
+const ASPECT_RECOMMENDATIONS = {
+  Pengemudi: {
+    focus: 'Standar Perilaku, Kepatuhan Rute & Etika Mitra Pengemudi',
+    actions: [
+      'Memperketat sistem evaluasi dan penalti untuk pembatalan sepihak oleh mitra pengemudi.',
+      'Menyediakan modul pelatihan berkala terkait etika komunikasi, keselamatan berkendara, dan kepatuhan titik jemput/antar.',
+      'Mengoptimalkan sistem deteksi anomali GPS untuk mencegah kecurangan rute atau permintaan tarif tambahan di luar aplikasi.'
+    ]
+  },
+  Aplikasi: {
+    focus: 'Stabilitas Sistem, Akurasi Peta/GPS & Performa Antarmuka',
+    actions: [
+      'Melakukan optimasi performa aplikasi (mengurangi crash, lag, dan konsumsi memori) pada perangkat spesifikasi menengah ke bawah.',
+      'Meningkatkan presisi pin lokasi penjemputan dan integrasi navigasi real-time untuk mengurangi miskomunikasi titik jemput.',
+      'Menyederhanakan alur pemesanan dan memperbaiki bug pada fitur chat/panggilan dalam aplikasi.'
+    ]
+  },
+  Harga: {
+    focus: 'Transparansi Tarif, Lonjakan Harga (Surge Pricing) & Skema Promo',
+    actions: [
+      'Menampilkan rincian komponen biaya (tarif dasar, biaya platform, biaya lonjakan) secara lebih transparan sebelum konfirmasi pesanan.',
+      'Mengevaluasi algoritma surge pricing pada jam sibuk agar kenaikan tarif tetap kompetitif dan wajar bagi pengguna.',
+      'Menyediakan program loyalitas atau paket langganan hemat yang lebih merata bagi pengguna reguler.'
+    ]
+  },
+  Pelayanan: {
+    focus: 'Responsivitas Customer Service & Penyelesaian Sengketa',
+    actions: [
+      'Mempercepat waktu respons (SLA) layanan pelanggan dengan integrasi eskalasi otomatis untuk kasus mendesak (barang tertinggal/keamanan).',
+      'Mengurangi jawaban template bot yang berulang dan mempermudah akses menuju agen layanan pelanggan manusia.',
+      'Meningkatkan transparansi pelacakan status tiket laporan keluhan pengguna.'
+    ]
+  },
+  Pembayaran: {
+    focus: 'Keandalan Transaksi Non-Tunai, Refund & Integrasi E-Wallet',
+    actions: [
+      'Mempercepat proses pengembalian dana (refund) otomatis apabila terjadi pembatalan pesanan atau kegagalan sistem.',
+      'Memperbaiki stabilitas gateway pembayaran dompet digital dan kartu untuk mencegah kasus saldo terpotong namun pesanan gagal.',
+      'Menyediakan opsi metode pembayaran cadangan otomatis jika metode utama mengalami gangguan.'
+    ]
+  }
+};
+
+// ============================================================================
+// 2. DATA PROCESSING & ROBUST CSV PARSER UTILITIES
+// ============================================================================
+
+/**
+ * Robust RFC-4180 compliant CSV parser handling quotes, escaped quotes,
+ * embedded commas, and multiline fields.
+ */
+function parseCSV(text) {
+  if (!text || typeof text !== 'string') return { headers: [], rows: [] };
+  const cleanText = text.replace(/^\uFEFF/, '').trim();
+  if (!cleanText) return { headers: [], rows: [] };
+
+  const records = [];
+  let currentField = '';
+  let currentRow = [];
+  let inQuotes = false;
+
+  for (let i = 0; i < cleanText.length; i++) {
+    const char = cleanText[i];
+    const nextChar = cleanText[i + 1];
+
+    if (inQuotes) {
+      if (char === '"' && nextChar === '"') {
+        currentField += '"';
+        i++;
+      } else if (char === '"') {
+        inQuotes = false;
+      } else {
+        currentField += char;
+      }
+    } else {
+      if (char === '"') {
+        inQuotes = true;
+      } else if (char === ',') {
+        currentRow.push(currentField.trim());
+        currentField = '';
+      } else if (char === '\r' && nextChar === '\n') {
+        currentRow.push(currentField.trim());
+        if (currentRow.some(cell => cell !== '')) records.push(currentRow);
+        currentRow = [];
+        currentField = '';
+        i++;
+      } else if (char === '\n' || char === '\r') {
+        currentRow.push(currentField.trim());
+        if (currentRow.some(cell => cell !== '')) records.push(currentRow);
+        currentRow = [];
+        currentField = '';
+      } else {
+        currentField += char;
+      }
+    }
+  }
+
+  if (currentField !== '' || currentRow.length > 0) {
+    currentRow.push(currentField.trim());
+    if (currentRow.some(cell => cell !== '')) records.push(currentRow);
+  }
+
+  if (records.length === 0) return { headers: [], rows: [] };
+
+  const headers = records[0].map(h => h.trim());
+  const rows = records.slice(1).map((rowValues, idx) => {
+    const obj = { __rowIndex: idx + 1 };
+    headers.forEach((header, colIdx) => {
+      obj[header] = rowValues[colIdx] !== undefined ? rowValues[colIdx] : '';
+    });
+    return obj;
+  });
+
+  return { headers, rows };
+}
+
+/**
+ * Automatically detects column names based on common variations in Indonesian/English NLP datasets.
+ */
+function detectSchema(headers) {
+  const lowerMap = {};
+  headers.forEach(h => {
+    lowerMap[h.toLowerCase().trim()] = h;
+  });
+
+  const findCol = (candidates) => {
+    for (const c of candidates) {
+      if (lowerMap[c]) return lowerMap[c];
+    }
+    for (const h of headers) {
+      const lh = h.toLowerCase();
+      if (candidates.some(c => lh.includes(c))) return h;
+    }
+    return null;
+  };
+
+  return {
+    app: findCol(['app', 'application', 'platform', 'aplikasi', 'layanan', 'source']),
+    score: findCol(['score', 'rating', 'bintang', 'star', 'stars', 'nilai']),
+    review: findCol(['review', 'ulasan', 'content', 'text', 'komentar', 'review_text', 'clean_text', 'cleaned_review']),
+    translatedReview: findCol(['translated_review', 'translated', 'terjemahan', 'review_en']),
+    sentiment: findCol(['sentiment', 'sentimen', 'label_sentimen', 'sentiment_label', 'polarity_label']),
+    aspect: findCol(['complaint_aspect', 'aspect', 'aspek', 'aspek_keluhan', 'category', 'kategori', 'aspects']),
+    subjectivity: findCol(['subjectivity', 'subjektivitas', 'subjectivity_label', 'label_subjektivitas', 'is_subjective']),
+    annotator: findCol(['annotator', 'anotator', 'annotators', 'labeler'])
+  };
+}
+
+/**
+ * Normalizes application name to Gojek, Grab, Maxim, or original capitalized name.
+ */
+function normalizeApp(val) {
+  if (!val) return 'Lainnya';
+  const v = String(val).trim().toLowerCase();
+  if (v.includes('gojek')) return 'Gojek';
+  if (v.includes('grab')) return 'Grab';
+  if (v.includes('maxim')) return 'Maxim';
+  return String(val).trim();
+}
+
+/**
+ * Normalizes sentiment label to Positive, Negative, or Neutral.
+ */
+function normalizeSentiment(val, score) {
+  if (val !== undefined && val !== null && String(val).trim() !== '') {
+    const v = String(val).trim().toLowerCase();
+    if (v.includes('pos') || v === '1' || v === 'positif') return 'Positive';
+    if (v.includes('neg') || v === '-1' || v === 'negatif') return 'Negative';
+    if (v.includes('neu') || v === '0' || v === 'netral') return 'Neutral';
+  }
+  const numScore = parseFloat(score);
+  if (!isNaN(numScore)) {
+    if (numScore >= 4) return 'Positive';
+    if (numScore <= 2) return 'Negative';
+    return 'Neutral';
+  }
+  return 'Neutral';
+}
+
+/**
+ * Normalizes subjectivity label using original dataset values without inventing new categories.
+ */
+function normalizeSubjectivity(val) {
+  if (val === undefined || val === null || String(val).trim() === '') return 'Tidak Diketahui';
+  const v = String(val).trim().toLowerCase();
+  if (v.includes('obj') || v === 'objective' || v === 'objektif' || v === '0' || v === 'false') {
+    return 'Objective';
+  }
+  if (v.includes('subj') || v === 'subjective' || v === 'subjektif' || v === '1' || v === 'true') {
+    return 'Subjective';
+  }
+  // If numeric polarity/subjectivity score (0..1)
+  const num = parseFloat(v);
+  if (!isNaN(num)) {
+    return num >= 0.5 ? 'Subjective' : 'Objective';
+  }
+  return String(val).trim();
+}
+
+/**
+ * Parses multi-aspect strings into unique, normalized aspect occurrences per review.
+ * Ensures an aspect appearing twice in one review due to formatting is only counted once per review.
+ */
+function extractUniqueAspects(rawAspect) {
+  if (!rawAspect || String(rawAspect).trim() === '' || ['none', 'nan', 'null', '-', 'tidak ada'].includes(String(rawAspect).trim().toLowerCase())) {
+    return [];
+  }
+  // Split by common delimiters: comma, semicolon, pipe, slash, or brackets
+  const cleaned = String(rawAspect).replace(/[\[\]'"]/g, '');
+  const parts = cleaned.split(/[,;|/]+/).map(p => p.trim()).filter(Boolean);
+
+  const uniqueSet = new Set();
+  parts.forEach(part => {
+    const lower = part.toLowerCase();
+    if (lower.includes('pengemudi') || lower.includes('driver') || lower.includes('ojol') || lower.includes('kurir')) {
+      uniqueSet.add('Pengemudi');
+    } else if (lower.includes('aplikasi') || lower.includes('app') || lower.includes('sistem') || lower.includes('gps') || lower.includes('error') || lower.includes('bug')) {
+      uniqueSet.add('Aplikasi');
+    } else if (lower.includes('harga') || lower.includes('tarif') || lower.includes('biaya') || lower.includes('mahal') || lower.includes('promo') || lower.includes('price')) {
+      uniqueSet.add('Harga');
+    } else if (lower.includes('pelayanan') || lower.includes('layanan') || lower.includes('service') || lower.includes('cs') || lower.includes('customer')) {
+      uniqueSet.add('Pelayanan');
+    } else if (lower.includes('pembayaran') || lower.includes('bayar') || lower.includes('saldo') || lower.includes('gopay') || lower.includes('ovo') || lower.includes('refund') || lower.includes('payment')) {
+      uniqueSet.add('Pembayaran');
+    } else if (lower.includes('lain') || lower.includes('other') || lower.includes('tidak teridentifikasi') || lower.includes('unknown')) {
+      uniqueSet.add('Lainnya / Tidak Teridentifikasi');
+    } else {
+      uniqueSet.add('Lainnya / Tidak Teridentifikasi');
+    }
+  });
+
+  return Array.from(uniqueSet);
+}
+
+/**
+ * Normalizes the entire analyzed dataset into structured records.
+ */
+function processAnalyzedDataset(rows, schema) {
+  return rows.map((row, index) => {
+    const app = normalizeApp(schema.app ? row[schema.app] : '');
+    const rawScore = schema.score ? parseFloat(row[schema.score]) : NaN;
+    const score = !isNaN(rawScore) ? Math.round(rawScore) : null;
+    const reviewText = (schema.review && row[schema.review]) || (schema.translatedReview && row[schema.translatedReview]) || '';
+    const translatedText = schema.translatedReview ? row[schema.translatedReview] : '';
+    const sentiment = normalizeSentiment(schema.sentiment ? row[schema.sentiment] : '', score);
+    const rawAspect = schema.aspect ? row[schema.aspect] : '';
+    const aspects = extractUniqueAspects(rawAspect);
+    const subjectivity = normalizeSubjectivity(schema.subjectivity ? row[schema.subjectivity] : '');
+    const annotator = schema.annotator ? row[schema.annotator] : '';
+
+    return {
+      id: index + 1,
+      app,
+      score,
+      review: reviewText,
+      translatedReview: translatedText,
+      sentiment,
+      rawAspect,
+      aspects,
+      subjectivity,
+      annotator,
+      raw: row
+    };
+  });
+}
+
+// ============================================================================
+// 3. REUSABLE UI COMPONENTS
+// ============================================================================
+
+const Card = ({ children, className = '' }) => (
+  <div className={`bg-white rounded-xl border border-slate-200/90 shadow-sm ${className}`}>
+    {children}
+  </div>
+);
+
+const KPICard = ({ title, value, subtitle, icon: Icon, accentColor = COLORS.primaryBlue, badge }) => (
+  <Card className="p-5 flex flex-col justify-between transition-all hover:shadow-md">
+    <div className="flex items-start justify-between gap-3">
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{title}</p>
+        <h3 className="text-2xl font-bold text-[#142B49] mt-1.5 tracking-tight">{value}</h3>
+      </div>
+      <div
+        className="p-2.5 rounded-lg shrink-0"
+        style={{ backgroundColor: `${accentColor}15`, color: accentColor }}
+      >
+        <Icon className="w-5 h-5" />
+      </div>
+    </div>
+    {(subtitle || badge) && (
+      <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
+        <span className="text-slate-500 truncate">{subtitle}</span>
+        {badge && (
+          <span
+            className="px-2 py-0.5 rounded-full font-medium shrink-0"
+            style={{ backgroundColor: `${accentColor}15`, color: accentColor }}
+          >
+            {badge}
+          </span>
+        )}
+      </div>
+    )}
+  </Card>
+);
+
+const SentimentBadge = ({ sentiment }) => {
+  const styles = {
+    Positive: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    Negative: 'bg-red-50 text-red-700 border-red-200',
+    Neutral: 'bg-amber-50 text-amber-700 border-amber-200'
+  };
+  return (
+    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${styles[sentiment] || 'bg-slate-100 text-slate-700 border-slate-200'}`}>
+      {sentiment}
+    </span>
+  );
+};
+
+const SubjectivityBadge = ({ subjectivity }) => {
+  const isSubj = subjectivity === 'Subjective';
+  const isObj = subjectivity === 'Objective';
+  const style = isSubj
+    ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+    : isObj
+      ? 'bg-sky-50 text-sky-700 border-sky-200'
+      : 'bg-slate-100 text-slate-600 border-slate-200';
+  return (
+    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${style}`}>
+      {subjectivity}
+    </span>
+  );
+};
+
+const SectionHeader = ({ title, subtitle, rightElement }) => (
+  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+    <div>
+      <h2 className="text-lg font-bold text-[#142B49]">{title}</h2>
+      {subtitle && <p className="text-sm text-slate-500 mt-0.5">{subtitle}</p>}
+    </div>
+    {rightElement}
+  </div>
+);
+
+// ============================================================================
+// 4. UPLOAD & ONBOARDING EMPTY STATE SCREEN
+// ============================================================================
+
+const UploadOnboardingView = ({ filesState, onFileUpload, onNavigateToManagement }) => {
+  const fileConfigs = [
+    {
+      key: 'analyzed',
+      title: 'dataset_analyzed.csv',
+      role: 'Sumber Utama Analisis (Wajib)',
+      desc: 'Berisi ulasan dengan label sentimen, aspek keluhan, dan subjektivitas.',
+      accept: '.csv',
+      required: true
+    },
+    {
+      key: 'summary',
+      title: 'summary_analysis.csv',
+      role: 'Validasi Ringkasan Statistik',
+      desc: 'Digunakan untuk memeriksa & membandingkan hasil agregasi analisis.',
+      accept: '.csv',
+      required: false
+    },
+    {
+      key: 'cleaned',
+      title: 'dataset_cleaned.csv',
+      role: 'Eksplorasi Data Bersih',
+      desc: 'Dataset hasil pembersihan teks sebelum pelabelan analitik.',
+      accept: '.csv',
+      required: false
+    },
+    {
+      key: 'report',
+      title: 'preprocessing_report.txt',
+      role: 'Laporan Kualitas & Preprocessing',
+      desc: 'Menampilkan metrik awal, jumlah data dibersihkan, dan rasio subjektivitas.',
+      accept: '.txt',
+      required: false
+    }
+  ];
+
+  return (
+    <div className="max-w-5xl mx-auto py-6 px-4">
+      <Card className="p-8 border-t-4 border-t-[#142B49]">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-100">
+          <div>
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#EAF2FA] text-[#3979B9] text-xs font-semibold mb-3">
+              <Sparkles className="w-3.5 h-3.5" />
+              Lab Sains Data — Decision Support Dashboard
+            </div>
+            <h1 className="text-2xl font-bold text-[#142B49]">
+              Unggah Dataset Hasil Preprocessing
+            </h1>
+            <p className="text-slate-600 mt-1.5 text-sm max-w-2xl leading-relaxed">
+              Sistem ini tidak menggunakan data tiruan (dummy). Silakan unggah file hasil preprocessing dari Google Colab
+              untuk memulai analisis pengalaman pengguna <strong>Gojek</strong>, <strong>Grab</strong>, dan <strong>Maxim</strong> secara aktual.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6">
+          {fileConfigs.map((cfg) => {
+            const state = filesState[cfg.key];
+            const isValid = state.status === 'Validated';
+            const isInvalid = state.status === 'Invalid';
+
+            return (
+              <div
+                key={cfg.key}
+                className={`p-5 rounded-xl border transition-all ${
+                  isValid
+                    ? 'border-emerald-200 bg-emerald-50/30'
+                    : isInvalid
+                      ? 'border-red-200 bg-red-50/30'
+                      : cfg.required
+                        ? 'border-[#3979B9]/40 bg-[#EAF2FA]/25'
+                        : 'border-slate-200 bg-slate-50/40'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-sm font-bold text-[#142B49]">{cfg.title}</span>
+                      {cfg.required && (
+                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[#142B49] text-white">
+                          Utama
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs font-medium text-[#3979B9] mt-0.5">{cfg.role}</p>
+                  </div>
+
+                  {isValid && (
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-full">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Validated
+                    </span>
+                  )}
+                  {isInvalid && (
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 bg-red-100 px-2.5 py-1 rounded-full">
+                      <XCircle className="w-3.5 h-3.5" /> Invalid
+                    </span>
+                  )}
+                </div>
+
+                <p className="text-xs text-slate-600 mt-2.5 leading-relaxed">{cfg.desc}</p>
+
+                {state.error && (
+                  <div className="mt-2.5 p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+                    {state.error}
+                  </div>
+                )}
+
+                {isValid && state.meta && (
+                  <div className="mt-2.5 text-xs text-emerald-800 bg-emerald-100/60 px-3 py-1.5 rounded-lg">
+                    Berhasil dimuat: <strong>{state.meta.rows}</strong> baris{state.meta.cols ? `, ${state.meta.cols} kolom` : ''}.
+                  </div>
+                )}
+
+                <div className="mt-4">
+                  <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors bg-white border border-slate-300 text-[#142B49] hover:bg-slate-50 shadow-xs">
+                    <Upload className="w-3.5 h-3.5 text-[#3979B9]" />
+                    <span>{isValid ? 'Ganti File' : `Pilih ${cfg.title}`}</span>
+                    <input
+                      type="file"
+                      accept={cfg.accept}
+                      className="hidden"
+                      onChange={(e) => {
+                        if (e.target.files && e.target.files[0]) {
+                          onFileUpload(cfg.key, e.target.files[0]);
+                          e.target.value = '';
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="mt-6 pt-5 border-t border-slate-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-slate-500">
+          <div className="flex items-center gap-2">
+            <Info className="w-4 h-4 text-[#3979B9] shrink-0" />
+            <span>
+              Deteksi kolom otomatis aktif: sistem akan mengenali variasi kolom <code>app/application</code>, <code>score</code>, <code>review</code>, <code>sentiment</code>, <code>complaint_aspect</code>, dan <code>subjectivity</code>.
+            </span>
+          </div>
+          <button
+            onClick={onNavigateToManagement}
+            className="text-[#3979B9] font-semibold hover:underline shrink-0"
+          >
+            Buka Halaman Data Management →
+          </button>
+        </div>
+      </Card>
+    </div>
+  );
+};
+
+// ============================================================================
+// 5. PAGE 1: OVERVIEW
+// ============================================================================
+
+const OverviewPage = ({ data, globalAppFilter }) => {
+  const stats = useMemo(() => {
+    const total = data.length;
+    const negativeRows = data.filter(d => d.sentiment === 'Negative');
+    const positiveRows = data.filter(d => d.sentiment === 'Positive');
+    const neutralRows = data.filter(d => d.sentiment === 'Neutral');
+
+    const negCount = negativeRows.length;
+    const negRate = total > 0 ? ((negCount / total) * 100).toFixed(1) : '0.0';
+
+    const validScores = data.filter(d => d.score !== null && !isNaN(d.score));
+    const avgRating = validScores.length > 0
+      ? (validScores.reduce((acc, cur) => acc + cur.score, 0) / validScores.length).toFixed(2)
+      : 'N/A';
+
+    // Aspect counts on negative reviews
+    const aspectCounts = {};
+    negativeRows.forEach(row => {
+      row.aspects.forEach(asp => {
+        if (CORE_ASPECTS.includes(asp)) {
+          aspectCounts[asp] = (aspectCounts[asp] || 0) + 1;
+        }
+      });
+    });
+
+    const sortedAspects = Object.entries(aspectCounts).sort((a, b) => b[1] - a[1]);
+    const topComplaint = sortedAspects.length > 0 ? sortedAspects[0][0] : 'Tidak Teridentifikasi';
+    const topComplaintCount = sortedAspects.length > 0 ? sortedAspects[0][1] : 0;
+
+    // Sentiment distribution for Donut
+    const sentimentDist = [
+      { name: 'Positive', value: positiveRows.length, color: COLORS.positiveGreen },
+      { name: 'Negative', value: negativeRows.length, color: COLORS.negativeRed },
+      { name: 'Neutral', value: neutralRows.length, color: COLORS.neutralOrange }
+    ];
+
+    // App counts & average rating per app
+    const appMap = {};
+    data.forEach(row => {
+      if (!appMap[row.app]) {
+        appMap[row.app] = { app: row.app, count: 0, scoreSum: 0, scoreCount: 0, negCount: 0 };
+      }
+      appMap[row.app].count += 1;
+      if (row.sentiment === 'Negative') appMap[row.app].negCount += 1;
+      if (row.score !== null) {
+        appMap[row.app].scoreSum += row.score;
+        appMap[row.app].scoreCount += 1;
+      }
+    });
+
+    const appStats = Object.values(appMap)
+      .map(item => ({
+        app: item.app,
+        count: item.count,
+        avgRating: item.scoreCount > 0 ? Number((item.scoreSum / item.scoreCount).toFixed(2)) : 0,
+        negRate: item.count > 0 ? Number(((item.negCount / item.count) * 100).toFixed(1)) : 0
+      }))
+      .sort((a, b) => b.count - a.count);
+
+    // Rating distribution 1-5
+    const ratingDist = [1, 2, 3, 4, 5].map(star => ({
+      star: `${star} Bintang`,
+      count: data.filter(d => d.score === star).length
+    }));
+
+    return {
+      total,
+      negCount,
+      negRate,
+      topComplaint,
+      topComplaintCount,
+      avgRating,
+      sentimentDist,
+      appStats,
+      ratingDist,
+      positiveCount: positiveRows.length,
+      neutralCount: neutralRows.length
+    };
+  }, [data]);
+
+  // Automated Key Findings based on actual data
+  const keyFindings = useMemo(() => {
+    if (stats.total === 0) return [];
+    const findings = [];
+
+    const dominantSentiment = [...stats.sentimentDist].sort((a, b) => b.value - a.value)[0];
+    const domPct = ((dominantSentiment.value / stats.total) * 100).toFixed(1);
+    findings.push(
+      `Mayoritas ulasan pengguna (${domPct}% atau ${dominantSentiment.value.toLocaleString('id-ID')} dari ${stats.total.toLocaleString('id-ID')} ulasan) menunjukkan sentimen ${dominantSentiment.name}.`
+    );
+
+    if (stats.appStats.length > 0) {
+      const topApp = stats.appStats[0];
+      findings.push(
+        `Platform dengan volume ulasan terbanyak pada tampilan ini adalah ${topApp.app} dengan ${topApp.count.toLocaleString('id-ID')} ulasan (${((topApp.count / stats.total) * 100).toFixed(1)}%).`
+      );
+
+      const highestRatedApp = [...stats.appStats].filter(a => a.avgRating > 0).sort((a, b) => b.avgRating - a.avgRating)[0];
+      if (highestRatedApp) {
+        findings.push(
+          `Rata-rata rating tertinggi dimiliki oleh ${highestRatedApp.app} dengan skor ${highestRatedApp.avgRating} / 5.00.`
+        );
+      }
+    }
+
+    if (stats.topComplaint !== 'Tidak Teridentifikasi') {
+      findings.push(
+        `Aspek keluhan negatif yang paling dominan adalah ${stats.topComplaint} dengan total ${stats.topComplaintCount.toLocaleString('id-ID')} kemunculan keluhan.`
+      );
+    }
+
+    return findings;
+  }, [stats]);
+
+  return (
+    <div className="space-y-6">
+      {/* 5 KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <KPICard
+          title="Total Reviews"
+          value={stats.total.toLocaleString('id-ID')}
+          subtitle={globalAppFilter === 'ALL' ? 'Seluruh platform' : `Filter: ${globalAppFilter}`}
+          icon={MessageSquareText}
+          accentColor={COLORS.primaryBlue}
+        />
+        <KPICard
+          title="Negative Reviews"
+          value={stats.negCount.toLocaleString('id-ID')}
+          subtitle="Ulasan bersentimen negatif"
+          icon={TrendingDown}
+          accentColor={COLORS.negativeRed}
+        />
+        <KPICard
+          title="Negative Review Rate"
+          value={`${stats.negRate}%`}
+          subtitle="Proporsi ulasan negatif"
+          icon={AlertTriangle}
+          accentColor={COLORS.negativeRed}
+          badge={parseFloat(stats.negRate) > 50 ? 'Tinggi' : 'Moderat'}
+        />
+        <KPICard
+          title="Most Reported Complaint"
+          value={stats.topComplaint}
+          subtitle={`${stats.topComplaintCount.toLocaleString('id-ID')} kemunculan negatif`}
+          icon={ShieldAlert}
+          accentColor={COLORS.neutralOrange}
+        />
+        <KPICard
+          title="Average Rating"
+          value={`${stats.avgRating} / 5`}
+          subtitle="Rata-rata skor bintang"
+          icon={Award}
+          accentColor={COLORS.positiveGreen}
+        />
+      </div>
+
+      {/* Charts Row 1 */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Card className="p-6">
+          <SectionHeader
+            title="Distribusi Sentimen Pengguna"
+            subtitle="Proporsi ulasan Positive, Negative, dan Neutral"
+          />
+          <div className="h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={stats.sentimentDist}
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={68}
+                  outerRadius={100}
+                  paddingAngle={3}
+                  dataKey="value"
+                  label={({ name, percent }) => `${name} (${(percent * 100).toFixed(1)}%)`}
+                >
+                  {stats.sentimentDist.map((entry, idx) => (
+                    <Cell key={idx} fill={entry.color} />
+                  ))}
+                </Pie>
+                <Tooltip
+                  formatter={(value) => [`${value.toLocaleString('id-ID')} ulasan`, 'Jumlah']}
+                  contentStyle={{ borderRadius: '8px', borderColor: '#E2E8F0' }}
+                />
+                <Legend verticalAlign="bottom" height={36} />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
+
+        <Card className="p-6">
+          <SectionHeader
+            title="Jumlah Ulasan per Aplikasi"
+            subtitle="Perbandingan volume data ulasan Gojek, Grab, dan Maxim"
+          />
+          <div className="h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={stats.appStats} margin={{ top: 15, right: 20, left: 0, bottom: 5 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+                <XAxis dataKey="app" tick={{ fill: '#202B3C', fontSize: 12 }} />
+                <YAxis tick={{ fill: '#64748B', fontSize: 12 }} />
+                <Tooltip
+                  formatter={(value) => [`${value.toLocaleString('id-ID')} ulasan`, 'Total Ulasan']}
+                  contentStyle={{ borderRadius: '8px', borderColor: '#E2E8F0' }}
+                />
+                <Bar dataKey="count" radius={[6, 6, 0, 0]} maxBarSize={65}>
+                  {stats.appStats.map((entry, idx) => (
+                    <Cell key={idx} fill={COLORS.apps[entry.app] || COLORS.primaryBlue} />
+                  ))}
+                  <LabelList dataKey="count" position="top" fill="#142B49" fontSize={12} fontWeight={600} />
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
+      </div>
+
+      {/* Charts Row 2 */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Card className="p-6">
+          <SectionHeader
+            title="Distribusi Rating (Bintang 1–5)"
+            subtitle="Sebaran skor penilaian yang diberikan pengguna"
+          />
+          <div className="h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={stats.ratingDist} margin={{ top: 15, right: 20, left: 0, bottom: 5 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+                <XAxis dataKey="star" tick={{ fill: '#202B3C', fontSize: 12 }} />
+                <YAxis tick={{ fill: '#64748B', fontSize: 12 }} />
+                <Tooltip
+                  formatter={(value) => [`${value.toLocaleString('id-ID')} ulasan`, 'Jumlah']}
+                  contentStyle={{ borderRadius: '8px', borderColor: '#E2E8F0' }}
+                />
+                <Bar dataKey="count" fill={COLORS.primaryBlue} radius={[6, 6, 0, 0]} maxBarSize={55}>
+                  <LabelList dataKey="count" position="top" fill="#142B49" fontSize={12} fontWeight={600} />
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
+
+        <Card className="p-6">
+          <SectionHeader
+            title="Perbandingan Rata-Rata Rating Aplikasi"
+            subtitle="Skor rata-rata bintang (skala 1.00 - 5.00) per platform"
+          />
+          <div className="h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={stats.appStats} margin={{ top: 15, right: 20, left: 0, bottom: 5 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+                <XAxis dataKey="app" tick={{ fill: '#202B3C', fontSize: 12 }} />
+                <YAxis domain={[0, 5]} tick={{ fill: '#64748B', fontSize: 12 }} />
+                <Tooltip
+                  formatter={(value) => [`${value} / 5.00`, 'Rata-Rata Rating']}
+                  contentStyle={{ borderRadius: '8px', borderColor: '#E2E8F0' }}
+                />
+                <Bar dataKey="avgRating" fill={COLORS.navy} radius={[6, 6, 0, 0]} maxBarSize={65}>
+                  <LabelList dataKey="avgRating" position="top" fill="#142B49" fontSize={12} fontWeight={600} />
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
+      </div>
+
+      {/* Automated Key Findings */}
+      <Card className="p-6 bg-gradient-to-r from-[#142B49] to-[#1e3d66] text-white">
+        <div className="flex items-center gap-2.5 mb-4">
+          <div className="p-2 rounded-lg bg-white/10">
+            <Sparkles className="w-5 h-5 text-sky-300" />
+          </div>
+          <div>
+            <h3 className="text-base font-bold">Key Findings — Ringkasan Otomatis Berbasis Data</h3>
+            <p className="text-xs text-slate-300">Kesimpulan analitik yang dihasilkan langsung dari dataset terunggah</p>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {keyFindings.map((item, idx) => (
+            <div key={idx} className="p-3.5 rounded-lg bg-white/10 border border-white/10 text-sm leading-relaxed flex items-start gap-2.5">
+              <span className="w-5 h-5 rounded-full bg-sky-400/20 text-sky-200 text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+                {idx + 1}
+              </span>
+              <span>{item}</span>
+            </div>
+          ))}
+        </div>
+      </Card>
+    </div>
+  );
+};
+
+// ============================================================================
+// 6. PAGE 2: SENTIMENT ANALYSIS
+// ============================================================================
+
+const SentimentAnalysisPage = ({ data }) => {
+  const [appFilter, setAppFilter] = useState('ALL');
+  const [sentimentFilter, setSentimentFilter] = useState('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortOrder, setSortOrder] = useState('none'); // 'none' | 'asc' | 'desc'
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
+
+  const chartsData = useMemo(() => {
+    const pos = data.filter(d => d.sentiment === 'Positive').length;
+    const neg = data.filter(d => d.sentiment === 'Negative').length;
+    const neu = data.filter(d => d.sentiment === 'Neutral').length;
+
+    const overall = [
+      { name: 'Positive', value: pos, color: COLORS.positiveGreen },
+      { name: 'Negative', value: neg, color: COLORS.negativeRed },
+      { name: 'Neutral', value: neu, color: COLORS.neutralOrange }
+    ];
+
+    const apps = Array.from(new Set(data.map(d => d.app)));
+    const byApp = apps.map(appName => {
+      const appRows = data.filter(d => d.app === appName);
+      const totalApp = appRows.length || 1;
+      const p = appRows.filter(d => d.sentiment === 'Positive').length;
+      const n = appRows.filter(d => d.sentiment === 'Negative').length;
+      const u = appRows.filter(d => d.sentiment === 'Neutral').length;
+      return {
+        app: appName,
+        Positive: p,
+        Negative: n,
+        Neutral: u,
+        negativePct: Number(((n / totalApp) * 100).toFixed(1)),
+        total: appRows.length
+      };
+    });
+
+    return { overall, byApp };
+  }, [data]);
+
+  const filteredReviews = useMemo(() => {
+    let list = data;
+    if (appFilter !== 'ALL') list = list.filter(d => d.app === appFilter);
+    if (sentimentFilter !== 'ALL') list = list.filter(d => d.sentiment === sentimentFilter);
+    if (searchQuery.trim() !== '') {
+      const q = searchQuery.toLowerCase();
+      list = list.filter(d => d.review.toLowerCase().includes(q));
+    }
+    if (sortOrder !== 'none') {
+      list = [...list].sort((a, b) => {
+        const sa = a.score ?? 0;
+        const sb = b.score ?? 0;
+        return sortOrder === 'asc' ? sa - sb : sb - sa;
+      });
+    }
+    return list;
+  }, [data, appFilter, sentimentFilter, searchQuery, sortOrder]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [appFilter, sentimentFilter, searchQuery, sortOrder, data]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredReviews.length / pageSize));
+  const paginatedRows = filteredReviews.slice((page - 1) * pageSize, page * pageSize);
+  const availableApps = useMemo(() => Array.from(new Set(data.map(d => d.app))), [data]);
+
+  return (
+    <div className="space-y-6">
+      {/* Summary Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {chartsData.overall.map(item => {
+          const pct = data.length > 0 ? ((item.value / data.length) * 100).toFixed(1) : '0.0';
+          return (
+            <KPICard
+              key={item.name}
+              title={`Sentimen ${item.name}`}
+              value={item.value.toLocaleString('id-ID')}
+              subtitle={`${pct}% dari total ulasan`}
+              icon={MessageSquareText}
+              accentColor={item.color}
+              badge={`${pct}%`}
+            />
+          );
+        })}
+      </div>
+
+      {/* Visualizations */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <Card className="p-6">
+          <SectionHeader title="Distribusi Keseluruhan" subtitle="Proporsi sentimen total" />
+          <div className="h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={chartsData.overall}
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={55}
+                  outerRadius={85}
+                  paddingAngle={3}
+                  dataKey="value"
+                >
+                  {chartsData.overall.map((entry, idx) => (
+                    <Cell key={idx} fill={entry.color} />
+                  ))}
+                </Pie>
+                <Tooltip formatter={(v) => [`${v.toLocaleString('id-ID')} ulasan`, 'Jumlah']} />
+                <Legend />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
+
+        <Card className="p-6">
+          <SectionHeader title="Sentimen per Aplikasi" subtitle="Komposisi jumlah ulasan per platform" />
+          <div className="h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={chartsData.byApp} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+                <XAxis dataKey="app" tick={{ fontSize: 12 }} />
+                <YAxis tick={{ fontSize: 12 }} />
+                <Tooltip />
+                <Legend />
+                <Bar dataKey="Positive" stackId="a" fill={COLORS.positiveGreen} />
+                <Bar dataKey="Neutral" stackId="a" fill={COLORS.neutralOrange} />
+                <Bar dataKey="Negative" stackId="a" fill={COLORS.negativeRed} radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
+
+        <Card className="p-6">
+          <SectionHeader title="Persentase Sentimen Negatif" subtitle="Rasio negatif proporsional tiap aplikasi" />
+          <div className="h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={chartsData.byApp} margin={{ top: 15, right: 15, left: -15, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+                <XAxis dataKey="app" tick={{ fontSize: 12 }} />
+                <YAxis domain={[0, 100]} tick={{ fontSize: 12 }} unit="%" />
+                <Tooltip formatter={(v) => [`${v}%`, 'Persentase Negatif']} />
+                <Bar dataKey="negativePct" fill={COLORS.negativeRed} radius={[6, 6, 0, 0]} maxBarSize={50}>
+                  <LabelList dataKey="negativePct" position="top" formatter={(v) => `${v}%`} fontSize={12} fontWeight={600} />
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
+      </div>
+
+      {/* Review Analysis Table */}
+      <Card className="p-6">
+        <SectionHeader
+          title="Eksplorasi Ulasan Berdasarkan Sentimen"
+          subtitle={`Menampilkan ${filteredReviews.length.toLocaleString('id-ID')} ulasan yang sesuai filter`}
+        />
+
+        {/* Controls */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari kata dalam ulasan..."
+              className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-[#3979B9]"
+            />
+          </div>
+
+          <select
+            value={appFilter}
+            onChange={(e) => setAppFilter(e.target.value)}
+            className="px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-[#3979B9]"
+          >
+            <option value="ALL">Semua Aplikasi</option>
+            {availableApps.map(a => <option key={a} value={a}>{a}</option>)}
+          </select>
+
+          <select
+            value={sentimentFilter}
+            onChange={(e) => setSentimentFilter(e.target.value)}
+            className="px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-[#3979B9]"
+          >
+            <option value="ALL">Semua Sentimen</option>
+            <option value="Positive">Positive</option>
+            <option value="Negative">Negative</option>
+            <option value="Neutral">Neutral</option>
+          </select>
+
+          <button
+            onClick={() => setSortOrder(prev => prev === 'none' ? 'desc' : prev === 'desc' ? 'asc' : 'none')}
+            className="inline-flex items-center justify-center gap-2 px-3 py-2 text-sm font-medium border border-slate-200 rounded-lg hover:bg-slate-50 text-[#142B49]"
+          >
+            <ArrowUpDown className="w-4 h-4 text-[#3979B9]" />
+            <span>
+              Rating: {sortOrder === 'none' ? 'Default' : sortOrder === 'desc' ? 'Tertinggi' : 'Terendah'}
+            </span>
+          </button>
+        </div>
+
+        {/* Table */}
+        <div className="overflow-x-auto border border-slate-200 rounded-lg">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
+                <th className="py-3 px-4">Aplikasi</th>
+                <th className="py-3 px-4">Rating</th>
+                <th className="py-3 px-4 w-2/5">Isi Ulasan</th>
+                <th className="py-3 px-4">Sentimen</th>
+                <th className="py-3 px-4">Aspek Keluhan</th>
+                <th className="py-3 px-4">Subjektivitas</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-sm">
+              {paginatedRows.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-slate-500">
+                    Tidak ada ulasan yang cocok dengan filter saat ini.
+                  </td>
+                </tr>
+              ) : (
+                paginatedRows.map((row) => (
+                  <tr key={row.id} className="hover:bg-slate-50/80 transition-colors">
+                    <td className="py-3 px-4 font-semibold text-[#142B49] whitespace-nowrap">{row.app}</td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      {row.score !== null ? (
+                        <span className="font-semibold text-amber-600">★ {row.score}</span>
+                      ) : '-'}
+                    </td>
+                    <td className="py-3 px-4 text-slate-700 leading-relaxed">{row.review || '-'}</td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <SentimentBadge sentiment={row.sentiment} />
+                    </td>
+                    <td className="py-3 px-4">
+                      {row.aspects.length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {row.aspects.map((asp, i) => (
+                            <span key={i} className="px-2 py-0.5 text-xs rounded bg-[#EAF2FA] text-[#142B49] font-medium">
+                              {asp}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-xs text-slate-400">-</span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <SubjectivityBadge subjectivity={row.subjectivity} />
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Pagination */}
+        <div className="mt-4 flex items-center justify-between text-xs text-slate-600">
+          <span>
+            Halaman <strong>{page}</strong> dari <strong>{totalPages}</strong> ({filteredReviews.length.toLocaleString('id-ID')} baris)
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              disabled={page <= 1}
+              onClick={() => setPage(p => Math.max(1, p - 1))}
+              className="p-1.5 rounded border border-slate-200 disabled:opacity-40 hover:bg-slate-50"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              disabled={page >= totalPages}
+              onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+              className="p-1.5 rounded border border-slate-200 disabled:opacity-40 hover:bg-slate-50"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </Card>
+    </div>
+  );
+};
+
+// ============================================================================
+// 7. PAGE 3: COMPLAINT ANALYSIS
+// ============================================================================
+
+const ComplaintAnalysisPage = ({ data }) => {
+  const [selectedAspect, setSelectedAspect] = useState('Pengemudi');
+
+  const analysis = useMemo(() => {
+    const negativeReviews = data.filter(d => d.sentiment === 'Negative');
+
+    // Count unique aspect occurrences across negative reviews
+    const coreCounts = {
+      Pengemudi: 0,
+      Aplikasi: 0,
+      Harga: 0,
+      Pelayanan: 0,
+      Pembayaran: 0
+    };
+    let otherCount = 0;
+    let totalCoreOccurrences = 0;
+
+    negativeReviews.forEach(row => {
+      row.aspects.forEach(asp => {
+        if (CORE_ASPECTS.includes(asp)) {
+          coreCounts[asp] += 1;
+          totalCoreOccurrences += 1;
+        } else {
+          otherCount += 1;
+        }
+      });
+    });
+
+    const aspectRanking = CORE_ASPECTS.map(asp => {
+      const count = coreCounts[asp];
+      const percentage = totalCoreOccurrences > 0 ? Number(((count / totalCoreOccurrences) * 100).toFixed(1)) : 0;
+      return { aspect: asp, count, percentage };
+    }).sort((a, b) => b.count - a.count);
+
+    // Grouped bar chart by app (Gojek, Grab, Maxim)
+    const apps = ['Gojek', 'Grab', 'Maxim'].filter(appName => data.some(d => d.app === appName));
+    const groupedByApp = CORE_ASPECTS.map(asp => {
+      const rowObj = { aspect: asp };
+      apps.forEach(appName => {
+        const appNegReviews = negativeReviews.filter(d => d.app === appName);
+        const count = appNegReviews.filter(d => d.aspects.includes(asp)).length;
+        rowObj[appName] = count;
+      });
+      return rowObj;
+    });
+
+    return {
+      negativeReviewsCount: negativeReviews.length,
+      totalCoreOccurrences,
+      otherCount,
+      aspectRanking,
+      groupedByApp,
+      apps
+    };
+  }, [data]);
+
+  // Detail drilldown for selected aspect
+  const aspectDetail = useMemo(() => {
+    const relatedReviews = data.filter(d => d.aspects.includes(selectedAspect));
+    const negRelated = relatedReviews.filter(d => d.sentiment === 'Negative');
+    const posRelated = relatedReviews.filter(d => d.sentiment === 'Positive');
+    const neuRelated = relatedReviews.filter(d => d.sentiment === 'Neutral');
+
+    const ratingDist = [1, 2, 3, 4, 5].map(star => ({
+      star: `${star}★`,
+      count: relatedReviews.filter(d => d.score === star).length
+    }));
+
+    // App with most negative complaints on this aspect
+    const appCounts = {};
+    negRelated.forEach(r => {
+      appCounts[r.app] = (appCounts[r.app] || 0) + 1;
+    });
+    const topAppEntry = Object.entries(appCounts).sort((a, b) => b[1] - a[1])[0];
+
+    return {
+      totalRelated: relatedReviews.length,
+      negCount: negRelated.length,
+      posCount: posRelated.length,
+      neuCount: neuRelated.length,
+      ratingDist,
+      topApp: topAppEntry ? `${topAppEntry[0]} (${topAppEntry[1]} keluhan)` : 'Tidak ada data',
+      sampleReviews: negRelated.slice(0, 4)
+    };
+  }, [data, selectedAspect]);
+
+  const topAspect = analysis.aspectRanking[0] || { aspect: '-', percentage: 0, count: 0 };
+  const secondAspect = analysis.aspectRanking[1] || { aspect: '-', percentage: 0, count: 0 };
+
+  const PIE_COLORS = ['#142B49', '#3979B9', '#DC5555', '#E8AD42', '#16A36A'];
+
+  return (
+    <div className="space-y-6">
+      {/* 4 KPIs */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <KPICard
+          title="Total Kemunculan Keluhan"
+          value={analysis.totalCoreOccurrences.toLocaleString('id-ID')}
+          subtitle={`Dari ${analysis.negativeReviewsCount.toLocaleString('id-ID')} ulasan negatif`}
+          icon={AlertTriangle}
+          accentColor={COLORS.negativeRed}
+        />
+        <KPICard
+          title="Most Reported Aspect"
+          value={topAspect.aspect}
+          subtitle={`${topAspect.count.toLocaleString('id-ID')} kemunculan keluhan`}
+          icon={ShieldAlert}
+          accentColor={COLORS.navy}
+        />
+        <KPICard
+          title="Highest Complaint Share"
+          value={`${topAspect.percentage}%`}
+          subtitle={`Kontribusi aspek ${topAspect.aspect}`}
+          icon={Target}
+          accentColor={COLORS.primaryBlue}
+        />
+        <KPICard
+          title="Second Highest Aspect"
+          value={secondAspect.aspect}
+          subtitle={`${secondAspect.percentage}% (${secondAspect.count} keluhan)`}
+          icon={Layers}
+          accentColor={COLORS.neutralOrange}
+        />
+      </div>
+
+      {/* Note about Separated "Lainnya / Tidak Teridentifikasi" */}
+      {analysis.otherCount > 0 && (
+        <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between text-xs text-amber-900">
+          <div className="flex items-center gap-2">
+            <Info className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>
+              <strong>Catatan Metodologi:</strong> Terdapat <strong>{analysis.otherCount.toLocaleString('id-ID')}</strong> kemunculan kategori <em>Lainnya / Tidak Teridentifikasi</em> pada ulasan negatif yang dipisahkan agar perhitungan persentase 5 aspek layanan utama tetap presisi.
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Charts Row */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Card className="p-6">
+          <SectionHeader
+            title="Jumlah Keluhan Negatif per Aspek"
+            subtitle="Frekuensi kemunculan 5 aspek utama pada ulasan negatif"
+          />
+          <div className="h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={analysis.aspectRanking}
+                layout="vertical"
+                margin={{ top: 5, right: 35, left: 20, bottom: 5 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+                <XAxis type="number" tick={{ fontSize: 12 }} />
+                <YAxis dataKey="aspect" type="category" tick={{ fill: '#142B49', fontSize: 12, fontWeight: 600 }} width={95} />
+                <Tooltip formatter={(v) => [`${v.toLocaleString('id-ID')} keluhan`, 'Jumlah']} />
+                <Bar dataKey="count" fill={COLORS.primaryBlue} radius={[0, 6, 6, 0]} barSize={26}>
+                  <LabelList dataKey="count" position="right" fill="#142B49" fontSize={12} fontWeight={600} />
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
+
+        <Card className="p-6">
+          <SectionHeader
+            title="Proporsi Persentase Keluhan per Aspek"
+            subtitle="Distribusi persentase dari total kemunculan aspek negatif"
+          />
+          <div className="h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={analysis.aspectRanking}
+                  dataKey="percentage"
+                  nameKey="aspect"
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={60}
+                  outerRadius={95}
+                  paddingAngle={3}
+                  label={({ aspect, percentage }) => `${aspect} (${percentage}%)`}
+                >
+                  {analysis.aspectRanking.map((entry, idx) => (
+                    <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
+                  ))}
+                </Pie>
+                <Tooltip formatter={(v) => [`${v}%`, 'Persentase']} />
+                <Legend />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
+      </div>
+
+      {/* Grouped Bar Chart & Ranking Table */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <Card className="p-6 lg:col-span-2">
+          <SectionHeader
+            title="Perbandingan Keluhan Antar Platform"
+            subtitle="Distribusi keluhan negatif Gojek, Grab, dan Maxim pada 5 aspek layanan"
+          />
+          <div className="h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={analysis.groupedByApp} margin={{ top: 10, right: 20, left: 0, bottom: 5 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+                <XAxis dataKey="aspect" tick={{ fontSize: 12, fontWeight: 500 }} />
+                <YAxis tick={{ fontSize: 12 }} />
+                <Tooltip />
+                <Legend />
+                {analysis.apps.map(appName => (
+                  <Bar
+                    key={appName}
+                    dataKey={appName}
+                    fill={COLORS.apps[appName] || COLORS.primaryBlue}
+                    radius={[4, 4, 0, 0]}
+                  />
+                ))}
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
+
+        <Card className="p-6">
+          <SectionHeader title="Ranking Aspek Keluhan" subtitle="Klik baris untuk inspeksi detail" />
+          <div className="overflow-hidden border border-slate-200 rounded-lg">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
+                <tr>
+                  <th className="py-2.5 px-3">#</th>
+                  <th className="py-2.5 px-3">Aspek</th>
+                  <th className="py-2.5 px-3 text-right">Jumlah</th>
+                  <th className="py-2.5 px-3 text-right">%</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {analysis.aspectRanking.map((item, idx) => {
+                  const isSelected = selectedAspect === item.aspect;
+                  return (
+                    <tr
+                      key={item.aspect}
+                      onClick={() => setSelectedAspect(item.aspect)}
+                      className={`cursor-pointer transition-colors ${
+                        isSelected ? 'bg-[#EAF2FA] font-semibold text-[#142B49]' : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      <td className="py-3 px-3 text-slate-500">{idx + 1}</td>
+                      <td className="py-3 px-3">{item.aspect}</td>
+                      <td className="py-3 px-3 text-right">{item.count.toLocaleString('id-ID')}</td>
+                      <td className="py-3 px-3 text-right font-semibold text-[#3979B9]">{item.percentage}%</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      </div>
+
+      {/* Detail Analysis Drilldown */}
+      <Card className="p-6 border-t-4 border-t-[#3979B9]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+          <div>
+            <span className="text-xs font-bold uppercase tracking-wider text-[#3979B9]">Detail Aspect Inspection</span>
+            <h3 className="text-lg font-bold text-[#142B49] mt-0.5">
+              Analisis Mendalam Aspek: {selectedAspect}
+            </h3>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {CORE_ASPECTS.map(asp => (
+              <button
+                key={asp}
+                onClick={() => setSelectedAspect(asp)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                  selectedAspect === asp
+                    ? 'bg-[#142B49] text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                {asp}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-5">
+          {/* Stats & Rating Chart */}
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
+                <p className="text-xs text-slate-500">Total Ulasan Terkait</p>
+                <p className="text-xl font-bold text-[#142B49] mt-1">{aspectDetail.totalRelated.toLocaleString('id-ID')}</p>
+              </div>
+              <div className="p-3.5 rounded-lg bg-red-50/70 border border-red-200">
+                <p className="text-xs text-red-700">Keluhan Negatif</p>
+                <p className="text-xl font-bold text-red-700 mt-1">{aspectDetail.negCount.toLocaleString('id-ID')}</p>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-lg bg-[#EAF2FA]/60 border border-[#3979B9]/20 text-xs">
+              <span className="text-slate-600 block">Aplikasi Keluhan Terbanyak pada Aspek Ini:</span>
+              <span className="text-sm font-bold text-[#142B49] mt-0.5 block">{aspectDetail.topApp}</span>
+            </div>
+
+            <div>
+              <p className="text-xs font-semibold text-slate-600 mb-2">Distribusi Rating Aspek {selectedAspect}</p>
+              <div className="h-40">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={aspectDetail.ratingDist}>
+                    <XAxis dataKey="star" tick={{ fontSize: 11 }} />
+                    <YAxis tick={{ fontSize: 11 }} />
+                    <Tooltip />
+                    <Bar dataKey="count" fill={COLORS.navy} radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+
+          {/* Sample User Reviews */}
+          <div className="lg:col-span-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
+              Contoh Ulasan Pengguna Terkait Keluhan {selectedAspect}
+            </p>
+            {aspectDetail.sampleReviews.length === 0 ? (
+              <div className="p-6 rounded-lg bg-slate-50 text-center text-sm text-slate-500">
+                Tidak ada contoh ulasan negatif untuk aspek {selectedAspect}.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {aspectDetail.sampleReviews.map(rev => (
+                  <div key={rev.id} className="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <div className="flex items-center gap-2">
+                        <span className="px-2 py-0.5 rounded text-xs font-bold bg-[#142B49] text-white">{rev.app}</span>
+                        {rev.score !== null && <span className="text-xs font-semibold text-amber-600">★ {rev.score}</span>}
+                      </div>
+                      <SentimentBadge sentiment={rev.sentiment} />
+                    </div>
+                    <p className="text-sm text-slate-700 leading-relaxed">"{rev.review}"</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </Card>
+    </div>
+  );
+};
+
+// ============================================================================
+// 8. PAGE 4: DECISION SUPPORT (30% THRESHOLD RULE)
+// ============================================================================
+
+const DecisionSupportPage = ({ data }) => {
+  const [selectedPlatform, setSelectedPlatform] = useState('ALL');
+
+  const availablePlatforms = useMemo(() => {
+    const apps = ['Gojek', 'Grab', 'Maxim'].filter(a => data.some(d => d.app === a));
+    return ['ALL', ...apps];
+  }, [data]);
+
+  const decisionResult = useMemo(() => {
+    const scopedData = selectedPlatform === 'ALL'
+      ? data
+      : data.filter(d => d.app === selectedPlatform);
+
+    const negativeReviews = scopedData.filter(d => d.sentiment === 'Negative');
+
+    const counts = {
+      Pengemudi: 0,
+      Aplikasi: 0,
+      Harga: 0,
+      Pelayanan: 0,
+      Pembayaran: 0
+    };
+    let totalCoreOccurrences = 0;
+
+    negativeReviews.forEach(row => {
+      row.aspects.forEach(asp => {
+        if (CORE_ASPECTS.includes(asp)) {
+          counts[asp] += 1;
+          totalCoreOccurrences += 1;
+        }
+      });
+    });
+
+    const ranked = CORE_ASPECTS.map(asp => {
+      const count = counts[asp];
+      const pct = totalCoreOccurrences > 0 ? Number(((count / totalCoreOccurrences) * 100).toFixed(1)) : 0;
+      return { aspect: asp, count, percentage: pct };
+    }).sort((a, b) => b.percentage - a.percentage);
+
+    const top1 = ranked[0] || { aspect: 'N/A', percentage: 0, count: 0 };
+    const top2 = ranked[1] || { aspect: 'N/A', percentage: 0, count: 0 };
+    const gap = Number((top1.percentage - top2.percentage).toFixed(1));
+    const meetsThreshold = top1.percentage >= 30.0;
+
+    // Extract actual negative review snippets for top priority aspect(s)
+    const getEvidenceSnippets = (aspectName) => {
+      return negativeReviews
+        .filter(r => r.aspects.includes(aspectName) && r.review)
+        .slice(0, 2)
+        .map(r => r.review);
+    };
+
+    return {
+      scopedReviewsCount: scopedData.length,
+      negativeReviewsCount: negativeReviews.length,
+      totalCoreOccurrences,
+      ranked,
+      top1,
+      top2,
+      gap,
+      meetsThreshold,
+      evidenceTop1: getEvidenceSnippets(top1.aspect),
+      evidenceTop2: getEvidenceSnippets(top2.aspect)
+    };
+  }, [data, selectedPlatform]);
+
+  const recTop1 = ASPECT_RECOMMENDATIONS[decisionResult.top1.aspect];
+  const recTop2 = ASPECT_RECOMMENDATIONS[decisionResult.top2.aspect];
+
+  return (
+    <div className="space-y-6">
+      {/* Header & Platform Selector */}
+      <Card className="p-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#3979B9] mb-1">
+              <Target className="w-4 h-4" /> Decision Rule Engine (Threshold 30%)
+            </div>
+            <h2 className="text-xl font-bold text-[#142B49]">Service Improvement Priority</h2>
+            <p className="text-sm text-slate-500 mt-0.5">
+              Identify which service aspect requires the most attention based on negative user feedback.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 bg-slate-100 p-1.5 rounded-xl">
+            {availablePlatforms.map(plat => (
+              <button
+                key={plat}
+                onClick={() => setSelectedPlatform(plat)}
+                className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+                  selectedPlatform === plat
+                    ? 'bg-[#142B49] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-[#142B49]'
+                }`}
+              >
+                {plat === 'ALL' ? 'Seluruh Aplikasi' : plat}
+              </button>
+            ))}
+          </div>
+        </div>
+      </Card>
+
+      {/* Decision Metrics Summary */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <KPICard
+          title="Top Complaint Aspect"
+          value={decisionResult.top1.aspect}
+          subtitle={`${decisionResult.top1.count} kemunculan negatif`}
+          icon={ShieldAlert}
+          accentColor={COLORS.negativeRed}
+        />
+        <KPICard
+          title="Top Complaint %"
+          value={`${decisionResult.top1.percentage}%`}
+          subtitle={`Denominator: ${decisionResult.totalCoreOccurrences} aspek`}
+          icon={Target}
+          accentColor={COLORS.navy}
+        />
+        <KPICard
+          title="Second Complaint"
+          value={decisionResult.top2.aspect}
+          subtitle={`${decisionResult.top2.percentage}% (${decisionResult.top2.count} keluhan)`}
+          icon={Layers}
+          accentColor={COLORS.primaryBlue}
+        />
+        <KPICard
+          title="Percentage Gap"
+          value={`${decisionResult.gap}%`}
+          subtitle="Selisih peringkat 1 & 2"
+          icon={TrendingUp}
+          accentColor={COLORS.neutralOrange}
+        />
+        <KPICard
+          title="Threshold Status (≥30%)"
+          value={decisionResult.meetsThreshold ? 'Terlampaui (Kondisi A)' : 'Di Bawah 30% (Kondisi B)'}
+          subtitle={decisionResult.meetsThreshold ? '1 Prioritas Utama' : '2 Prioritas Utama'}
+          icon={CheckCircle2}
+          accentColor={decisionResult.meetsThreshold ? COLORS.positiveGreen : COLORS.neutralOrange}
+        />
+      </div>
+
+      {/* Horizontal Bar Chart with 30% Reference Line */}
+      <Card className="p-6">
+        <SectionHeader
+          title={`Persentase Keluhan Negatif per Aspek (${selectedPlatform === 'ALL' ? 'Seluruh Aplikasi' : selectedPlatform})`}
+          subtitle="Garis putus-putus merah menandakan ambang batas keputusan (threshold) sebesar 30%"
+        />
+        <div className="h-80">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart
+              data={decisionResult.ranked}
+              layout="vertical"
+              margin={{ top: 15, right: 45, left: 25, bottom: 10 }}
+            >
+              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+              <XAxis type="number" domain={[0, Math.max(45, Math.ceil(decisionResult.top1.percentage + 10))]} unit="%" tick={{ fontSize: 12 }} />
+              <YAxis dataKey="aspect" type="category" tick={{ fill: '#142B49', fontSize: 13, fontWeight: 600 }} width={95} />
+              <Tooltip formatter={(v) => [`${v}%`, 'Persentase Keluhan Negatif']} />
+              <ReferenceLine
+                x={30}
+                stroke={COLORS.negativeRed}
+                strokeDasharray="5 5"
+                strokeWidth={2}
+                label={{ value: 'Threshold 30%', position: 'top', fill: COLORS.negativeRed, fontSize: 12, fontWeight: 700 }}
+              />
+              <Bar dataKey="percentage" radius={[0, 6, 6, 0]} barSize={30}>
+                {decisionResult.ranked.map((entry, idx) => {
+                  const isPriority = decisionResult.meetsThreshold ? idx === 0 : idx < 2;
+                  return (
+                    <Cell
+                      key={idx}
+                      fill={isPriority ? COLORS.navy : COLORS.primaryBlue}
+                    />
+                  );
+                })}
+                <LabelList
+                  dataKey="percentage"
+                  position="right"
+                  formatter={(v) => `${v}%`}
+                  fill="#142B49"
+                  fontSize={12}
+                  fontWeight={700}
+                />
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </Card>
+
+      {/* Prominent Minimalist Recommendation Panel */}
+      <Card className="p-7 border-l-4 border-l-[#142B49] bg-white">
+        {decisionResult.totalCoreOccurrences === 0 ? (
+          <p className="text-sm text-slate-500">Data keluhan negatif tidak mencukupi untuk menghasilkan rekomendasi pada pilihan ini.</p>
+        ) : decisionResult.meetsThreshold ? (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <span className="inline-block px-3 py-1 rounded-full text-xs font-bold bg-[#142B49] text-white mb-2">
+                  KONDISI A TERPENUHI — PRIORITAS TUNGGAL (≥ 30%)
+                </span>
+                <h3 className="text-xl font-extrabold text-[#142B49] uppercase tracking-tight">
+                  PRIORITAS UTAMA: {decisionResult.top1.aspect}
+                </h3>
+              </div>
+              <div className="text-right">
+                <span className="text-3xl font-extrabold text-[#DC5555]">{decisionResult.top1.percentage}%</span>
+                <span className="block text-xs text-slate-500">Kontribusi Keluhan Negatif</span>
+              </div>
+            </div>
+
+            <p className="text-sm text-slate-700 leading-relaxed bg-[#F6F8FB] p-4 rounded-xl border border-slate-200/80">
+              Pada cakupan <strong>{selectedPlatform === 'ALL' ? 'seluruh aplikasi' : selectedPlatform}</strong>, aspek{' '}
+              <strong>{decisionResult.top1.aspect}</strong> menyumbang <strong>{decisionResult.top1.percentage}%</strong>{' '}
+              ({decisionResult.top1.count.toLocaleString('id-ID')} dari {decisionResult.totalCoreOccurrences.toLocaleString('id-ID')} kemunculan aspek keluhan negatif).
+              Angka ini melewati ambang batas keputusan <strong>30%</strong> dan memiliki selisih sebesar <strong>{decisionResult.gap}%</strong> di atas aspek kedua ({decisionResult.top2.aspect} sebesar {decisionResult.top2.percentage}%), sehingga aspek <strong>{decisionResult.top1.aspect}</strong> direkomendasikan sebagai prioritas utama perbaikan layanan.
+            </p>
+
+            {recTop1 && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-2">
+                <div>
+                  <h4 className="text-sm font-bold text-[#142B49] mb-2">
+                    Rekomendasi Perbaikan Strategis ({recTop1.focus})
+                  </h4>
+                  <ul className="space-y-2.5 text-sm text-slate-700">
+                    {recTop1.actions.map((act, i) => (
+                      <li key={i} className="flex items-start gap-2.5">
+                        <CheckCircle2 className="w-4 h-4 text-[#16A36A] shrink-0 mt-1" />
+                        <span>{act}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">
+                    Bukti Empiris dari Ulasan Pengguna ({decisionResult.top1.aspect})
+                  </h4>
+                  <div className="space-y-2">
+                    {decisionResult.evidenceTop1.map((snippet, idx) => (
+                      <p key={idx} className="text-xs text-slate-600 italic bg-white p-3 rounded-lg border border-slate-100">
+                        "{snippet}"
+                      </p>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <span className="inline-block px-3 py-1 rounded-full text-xs font-bold bg-[#E8AD42] text-[#142B49] mb-2">
+                  KONDISI B TERPENUHI — DUA ASPEK PRIORITAS (&lt; 30%)
+                </span>
+                <h3 className="text-xl font-extrabold text-[#142B49] uppercase tracking-tight">
+                  PRIORITAS UTAMA: {decisionResult.top1.aspect} & {decisionResult.top2.aspect}
+                </h3>
+              </div>
+            </div>
+
+            <p className="text-sm text-slate-700 leading-relaxed bg-[#F6F8FB] p-4 rounded-xl border border-slate-200/80">
+              Pada cakupan <strong>{selectedPlatform === 'ALL' ? 'seluruh aplikasi' : selectedPlatform}</strong>, tidak ada aspek tunggal yang mencapai ambang batas <strong>30%</strong>. Aspek tertinggi adalah{' '}
+              <strong>{decisionResult.top1.aspect} ({decisionResult.top1.percentage}%)</strong> diikuti oleh{' '}
+              <strong>{decisionResult.top2.aspect} ({decisionResult.top2.percentage}%)</strong> dengan selisih <strong>{decisionResult.gap}%</strong>. Sesuai aturan keputusan, kedua aspek tersebut ditetapkan sebagai fokus perbaikan paralel.
+            </p>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {[decisionResult.top1, decisionResult.top2].map((item, idx) => {
+                const rec = ASPECT_RECOMMENDATIONS[item.aspect];
+                return (
+                  <div key={item.aspect} className="p-4 rounded-xl border border-slate-200 bg-slate-50/50">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="font-bold text-[#142B49]">Prioritas #{idx + 1}: {item.aspect}</span>
+                      <span className="text-sm font-bold text-[#3979B9]">{item.percentage}%</span>
+                    </div>
+                    {rec && (
+                      <ul className="space-y-2 text-xs text-slate-700 mt-3">
+                        {rec.actions.map((a, i) => (
+                          <li key={i} className="flex items-start gap-2">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-[#16A36A] shrink-0 mt-0.5" />
+                            <span>{a}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+};
+
+// ============================================================================
+// 9. PAGE 5: SUBJECTIVITY ANALYSIS
+// ============================================================================
+
+const SubjectivityAnalysisPage = ({ data }) => {
+  const subjStats = useMemo(() => {
+    const objectiveCount = data.filter(d => d.subjectivity === 'Objective').length;
+    const subjectiveCount = data.filter(d => d.subjectivity === 'Subjective').length;
+    const validTotal = objectiveCount + subjectiveCount;
+
+    const objPct = validTotal > 0 ? ((objectiveCount / validTotal) * 100).toFixed(1) : '0.0';
+    const subjPct = validTotal > 0 ? ((subjectiveCount / validTotal) * 100).toFixed(1) : '0.0';
+    const ratio = subjectiveCount > 0 ? (objectiveCount / subjectiveCount).toFixed(2) : 'N/A';
+
+    const donutData = [
+      { name: 'Objective', value: objectiveCount, color: COLORS.primaryBlue },
+      { name: 'Subjective', value: subjectiveCount, color: COLORS.navy }
+    ];
+
+    const apps = Array.from(new Set(data.map(d => d.app)));
+    const byApp = apps.map(appName => {
+      const rows = data.filter(d => d.app === appName);
+      return {
+        app: appName,
+        Objective: rows.filter(d => d.subjectivity === 'Objective').length,
+        Subjective: rows.filter(d => d.subjectivity === 'Subjective').length
+      };
+    });
+
+    const byAspect = CORE_ASPECTS.map(asp => {
+      const rows = data.filter(d => d.aspects.includes(asp));
+      return {
+        aspect: asp,
+        Objective: rows.filter(d => d.subjectivity === 'Objective').length,
+        Subjective: rows.filter(d => d.subjectivity === 'Subjective').length
+      };
+    });
+
+    const hasAnnotator = data.some(d => d.annotator && String(d.annotator).trim() !== '');
+
+    return {
+      objectiveCount,
+      subjectiveCount,
+      objPct,
+      subjPct,
+      ratio,
+      donutData,
+      byApp,
+      byAspect,
+      hasAnnotator
+    };
+  }, [data]);
+
+  return (
+    <div className="space-y-6">
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <KPICard
+          title="Total Ulasan Objective"
+          value={subjStats.objectiveCount.toLocaleString('id-ID')}
+          subtitle="Berbasis fakta & kejadian spesifik"
+          icon={Eye}
+          accentColor={COLORS.primaryBlue}
+          badge={`${subjStats.objPct}%`}
+        />
+        <KPICard
+          title="Total Ulasan Subjective"
+          value={subjStats.subjectiveCount.toLocaleString('id-ID')}
+          subtitle="Berbasis opini & ekspresi personal"
+          icon={MessageSquareText}
+          accentColor={COLORS.navy}
+          badge={`${subjStats.subjPct}%`}
+        />
+        <KPICard
+          title="Proporsi Objective vs Subjective"
+          value={`${subjStats.objPct}% : ${subjStats.subjPct}%`}
+          subtitle="Distribusi label asli dataset"
+          icon={Layers}
+          accentColor={COLORS.positiveGreen}
+        />
+        <KPICard
+          title="Rasio Objective / Subjective"
+          value={`${subjStats.ratio} : 1`}
+          subtitle="Perbandingan jumlah objektif thd subjektif"
+          icon={Target}
+          accentColor={COLORS.neutralOrange}
+        />
+      </div>
+
+      {/* Charts */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <Card className="p-6">
+          <SectionHeader title="Objective vs Subjective" subtitle="Proporsi keseluruhan dataset" />
+          <div className="h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={subjStats.donutData}
+                  dataKey="value"
+                  nameKey="name"
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={58}
+                  outerRadius={88}
+                  paddingAngle={3}
+                  label={({ name, percent }) => `${name} (${(percent * 100).toFixed(1)}%)`}
+                >
+                  {subjStats.donutData.map((entry, idx) => (
+                    <Cell key={idx} fill={entry.color} />
+                  ))}
+                </Pie>
+                <Tooltip formatter={(v) => [`${v.toLocaleString('id-ID')} ulasan`, 'Jumlah']} />
+                <Legend />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
+
+        <Card className="p-6">
+          <SectionHeader title="Subjektivitas per Aplikasi" subtitle="Distribusi pada tiap platform" />
+          <div className="h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={subjStats.byApp} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+                <XAxis dataKey="app" tick={{ fontSize: 12 }} />
+                <YAxis tick={{ fontSize: 12 }} />
+                <Tooltip />
+                <Legend />
+                <Bar dataKey="Objective" stackId="s" fill={COLORS.primaryBlue} />
+                <Bar dataKey="Subjective" stackId="s" fill={COLORS.navy} radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
+
+        <Card className="p-6">
+          <SectionHeader title="Subjektivitas per Aspek" subtitle="Perbandingan pada 5 aspek layanan" />
+          <div className="h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={subjStats.byAspect} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+                <XAxis dataKey="aspect" tick={{ fontSize: 11 }} />
+                <YAxis tick={{ fontSize: 12 }} />
+                <Tooltip />
+                <Legend />
+                <Bar dataKey="Objective" fill={COLORS.primaryBlue} radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Subjective" fill={COLORS.navy} radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
+      </div>
+
+      {/* Insight Panel */}
+      <Card className="p-6 bg-[#EAF2FA]/50 border-[#3979B9]/30">
+        <h3 className="text-base font-bold text-[#142B49] mb-2">Interpretasi Analisis Subjektivitas</h3>
+        <p className="text-sm text-slate-700 leading-relaxed">
+          Berdasarkan label subjektivitas asli hasil preprocessing, ulasan <strong>Subjective</strong> mencakup{' '}
+          <strong>{subjStats.subjPct}%</strong> ({subjStats.subjectiveCount.toLocaleString('id-ID')} ulasan) sedangkan ulasan{' '}
+          <strong>Objective</strong> mencakup <strong>{subjStats.objPct}%</strong> ({subjStats.objectiveCount.toLocaleString('id-ID')} ulasan).
+          Ulasan objektif umumnya memuat laporan kejadian spesifik seperti kegagalan sistem, selisih tarif, atau pembatalan pesanan yang sangat berguna sebagai bukti teknis perbaikan operasional, sementara ulasan subjektif mencerminkan tingkat kepuasan emosional pengguna secara langsung.
+          {subjStats.hasAnnotator && ' Informasi anotator asli dari dataset tetap dipertahankan pada tabel Data Explorer.'}
+        </p>
+      </Card>
+    </div>
+  );
+};
+
+// ============================================================================
+// 10. PAGE 6: DATA EXPLORER
+// ============================================================================
+
+const DataExplorerPage = ({ data, cleanedData }) => {
+  const [sourceTab, setSourceTab] = useState('analyzed'); // 'analyzed' | 'cleaned'
+  const [appFilter, setAppFilter] = useState('ALL');
+  const [ratingFilter, setRatingFilter] = useState('ALL');
+  const [sentimentFilter, setSentimentFilter] = useState('ALL');
+  const [aspectFilter, setAspectFilter] = useState('ALL');
+  const [subjFilter, setSubjFilter] = useState('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortField, setSortField] = useState('id');
+  const [sortDir, setSortDir] = useState('asc');
+  const [page, setPage] = useState(1);
+  const pageSize = 15;
+
+  const availableApps = useMemo(() => Array.from(new Set(data.map(d => d.app))), [data]);
+
+  const filteredData = useMemo(() => {
+    let rows = data;
+    if (appFilter !== 'ALL') rows = rows.filter(r => r.app === appFilter);
+    if (ratingFilter !== 'ALL') rows = rows.filter(r => String(r.score) === ratingFilter);
+    if (sentimentFilter !== 'ALL') rows = rows.filter(r => r.sentiment === sentimentFilter);
+    if (aspectFilter !== 'ALL') rows = rows.filter(r => r.aspects.includes(aspectFilter));
+    if (subjFilter !== 'ALL') rows = rows.filter(r => r.subjectivity === subjFilter);
+    if (searchQuery.trim() !== '') {
+      const q = searchQuery.toLowerCase();
+      rows = rows.filter(r => r.review.toLowerCase().includes(q));
+    }
+
+    return [...rows].sort((a, b) => {
+      let valA = a[sortField];
+      let valB = b[sortField];
+      if (typeof valA === 'string') valA = valA.toLowerCase();
+      if (typeof valB === 'string') valB = valB.toLowerCase();
+      if (valA < valB) return sortDir === 'asc' ? -1 : 1;
+      if (valA > valB) return sortDir === 'asc' ? 1 : -1;
+      return 0;
+    });
+  }, [data, appFilter, ratingFilter, sentimentFilter, aspectFilter, subjFilter, searchQuery, sortField, sortDir]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [appFilter, ratingFilter, sentimentFilter, aspectFilter, subjFilter, searchQuery, sortField, sortDir, data]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredData.length / pageSize));
+  const paginated = filteredData.slice((page - 1) * pageSize, page * pageSize);
+
+  const handleSort = (field) => {
+    if (sortField === field) {
+      setSortDir(d => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDir('asc');
+    }
+  };
+
+  const handleExportCSV = () => {
+    if (filteredData.length === 0) return;
+    const headers = ['ID', 'Aplikasi', 'Rating', 'Ulasan', 'Sentimen', 'Aspek_Keluhan', 'Subjektivitas'];
+    const csvLines = [
+      headers.join(','),
+      ...filteredData.map(r => [
+        r.id,
+        `"${String(r.app).replace(/"/g, '""')}"`,
+        r.score ?? '',
+        `"${String(r.review).replace(/"/g, '""')}"`,
+        `"${r.sentiment}"`,
+        `"${r.aspects.join('; ')}"`,
+        `"${r.subjectivity}"`
+      ].join(','))
+    ];
+    const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `transport_insight_filtered_${filteredData.length}_rows.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const resetAllFilters = () => {
+    setAppFilter('ALL');
+    setRatingFilter('ALL');
+    setSentimentFilter('ALL');
+    setAspectFilter('ALL');
+    setSubjFilter('ALL');
+    setSearchQuery('');
+  };
+
+  return (
+    <div className="space-y-6">
+      <Card className="p-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+          <div>
+            <h2 className="text-lg font-bold text-[#142B49]">Data Explorer — Eksplorasi Dataset Terolah</h2>
+            <p className="text-sm text-slate-500 mt-0.5">
+              Menampilkan <strong>{filteredData.length.toLocaleString('id-ID')}</strong> dari <strong>{data.length.toLocaleString('id-ID')}</strong> total ulasan
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {cleanedData && cleanedData.rows.length > 0 && (
+              <div className="inline-flex rounded-lg bg-slate-100 p-1 mr-2">
+                <button
+                  onClick={() => setSourceTab('analyzed')}
+                  className={`px-3 py-1.5 rounded-md text-xs font-semibold ${
+                    sourceTab === 'analyzed' ? 'bg-white text-[#142B49] shadow-xs' : 'text-slate-600'
+                  }`}
+                >
+                  Dataset Analyzed ({data.length})
+                </button>
+                <button
+                  onClick={() => setSourceTab('cleaned')}
+                  className={`px-3 py-1.5 rounded-md text-xs font-semibold ${
+                    sourceTab === 'cleaned' ? 'bg-white text-[#142B49] shadow-xs' : 'text-slate-600'
+                  }`}
+                >
+                  Dataset Cleaned ({cleanedData.rows.length})
+                </button>
+              </div>
+            )}
+
+            <button
+              onClick={resetAllFilters}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-200 text-slate-600 hover:bg-slate-50"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> Reset
+            </button>
+
+            <button
+              onClick={handleExportCSV}
+              disabled={filteredData.length === 0}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-[#142B49] text-white hover:bg-[#1e3d66] disabled:opacity-40"
+            >
+              <Download className="w-3.5 h-3.5" /> Download CSV ({filteredData.length})
+            </button>
+          </div>
+        </div>
+
+        {sourceTab === 'cleaned' && cleanedData ? (
+          <div className="mt-5 overflow-x-auto border border-slate-200 rounded-lg">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead className="bg-slate-50 border-b border-slate-200 font-semibold text-slate-600 uppercase">
+                <tr>
+                  {cleanedData.headers.map(h => (
+                    <th key={h} className="py-3 px-4 whitespace-nowrap">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {cleanedData.rows.slice(0, 50).map((r, i) => (
+                  <tr key={i} className="hover:bg-slate-50">
+                    {cleanedData.headers.map(h => (
+                      <td key={h} className="py-2.5 px-4 text-slate-700 max-w-xs truncate">{r[h]}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="p-3 bg-slate-50 text-xs text-slate-500 border-t border-slate-200">
+              Menampilkan pratinjau 50 baris pertama dari <code>dataset_cleaned.csv</code> (Total: {cleanedData.rows.length} baris).
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* Multi-Filter Bar */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 my-5">
+              <div className="lg:col-span-2 relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cari teks ulasan..."
+                  className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-[#3979B9]"
+                />
+              </div>
+
+              <select
+                value={appFilter}
+                onChange={(e) => setAppFilter(e.target.value)}
+                className="px-2.5 py-2 text-xs border border-slate-200 rounded-lg bg-white"
+              >
+                <option value="ALL">Aplikasi: Semua</option>
+                {availableApps.map(a => <option key={a} value={a}>{a}</option>)}
+              </select>
+
+              <select
+                value={ratingFilter}
+                onChange={(e) => setRatingFilter(e.target.value)}
+                className="px-2.5 py-2 text-xs border border-slate-200 rounded-lg bg-white"
+              >
+                <option value="ALL">Rating: Semua</option>
+                {[1, 2, 3, 4, 5].map(s => <option key={s} value={String(s)}>Bintang {s}</option>)}
+              </select>
+
+              <select
+                value={sentimentFilter}
+                onChange={(e) => setSentimentFilter(e.target.value)}
+                className="px-2.5 py-2 text-xs border border-slate-200 rounded-lg bg-white"
+              >
+                <option value="ALL">Sentimen: Semua</option>
+                <option value="Positive">Positive</option>
+                <option value="Negative">Negative</option>
+                <option value="Neutral">Neutral</option>
+              </select>
+
+              <select
+                value={aspectFilter}
+                onChange={(e) => setAspectFilter(e.target.value)}
+                className="px-2.5 py-2 text-xs border border-slate-200 rounded-lg bg-white"
+              >
+                <option value="ALL">Aspek: Semua</option>
+                {CORE_ASPECTS.map(a => <option key={a} value={a}>{a}</option>)}
+                <option value="Lainnya / Tidak Teridentifikasi">Lainnya / Tidak Teridentifikasi</option>
+              </select>
+            </div>
+
+            <div className="flex items-center gap-2 mb-4">
+              <span className="text-xs text-slate-500">Filter Subjektivitas:</span>
+              {['ALL', 'Objective', 'Subjective'].map(sub => (
+                <button
+                  key={sub}
+                  onClick={() => setSubjFilter(sub)}
+                  className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+                    subjFilter === sub
+                      ? 'bg-[#3979B9] text-white'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  {sub === 'ALL' ? 'Semua' : sub}
+                </button>
+              ))}
+            </div>
+
+            {/* Data Table */}
+            <div className="overflow-x-auto border border-slate-200 rounded-lg">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
+                    <th onClick={() => handleSort('id')} className="py-3 px-3 cursor-pointer hover:text-[#142B49]">
+                      ID ↕
+                    </th>
+                    <th onClick={() => handleSort('app')} className="py-3 px-3 cursor-pointer hover:text-[#142B49]">
+                      Aplikasi ↕
+                    </th>
+                    <th onClick={() => handleSort('score')} className="py-3 px-3 cursor-pointer hover:text-[#142B49]">
+                      Rating ↕
+                    </th>
+                    <th className="py-3 px-4 w-2/5">Ulasan</th>
+                    <th onClick={() => handleSort('sentiment')} className="py-3 px-3 cursor-pointer hover:text-[#142B49]">
+                      Sentimen ↕
+                    </th>
+                    <th className="py-3 px-3">Aspek Keluhan</th>
+                    <th onClick={() => handleSort('subjectivity')} className="py-3 px-3 cursor-pointer hover:text-[#142B49]">
+                      Subjektivitas ↕
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-sm">
+                  {paginated.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-8 text-center text-slate-500">
+                        Tidak ada data yang sesuai dengan kombinasi filter yang dipilih.
+                      </td>
+                    </tr>
+                  ) : (
+                    paginated.map(row => (
+                      <tr key={row.id} className="hover:bg-slate-50/70">
+                        <td className="py-3 px-3 text-xs text-slate-400 font-mono">#{row.id}</td>
+                        <td className="py-3 px-3 font-semibold text-[#142B49] whitespace-nowrap">{row.app}</td>
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          {row.score !== null ? <span className="text-amber-600 font-semibold">★ {row.score}</span> : '-'}
+                        </td>
+                        <td className="py-3 px-4 text-slate-700 leading-relaxed">{row.review || '-'}</td>
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          <SentimentBadge sentiment={row.sentiment} />
+                        </td>
+                        <td className="py-3 px-3">
+                          <div className="flex flex-wrap gap-1">
+                            {row.aspects.length > 0 ? (
+                              row.aspects.map((a, idx) => (
+                                <span key={idx} className="px-2 py-0.5 text-xs rounded bg-[#EAF2FA] text-[#142B49] font-medium">
+                                  {a}
+                                </span>
+                              ))
+                            ) : (
+                              <span className="text-xs text-slate-400">-</span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          <SubjectivityBadge subjectivity={row.subjectivity} />
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Pagination */}
+            <div className="mt-4 flex items-center justify-between text-xs text-slate-600">
+              <span>
+                Halaman <strong>{page}</strong> dari <strong>{totalPages}</strong> (Menampilkan {paginated.length} dari {filteredData.length} hasil)
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  disabled={page <= 1}
+                  onClick={() => setPage(p => Math.max(1, p - 1))}
+                  className="px-2.5 py-1.5 rounded border border-slate-200 disabled:opacity-40 hover:bg-slate-50 flex items-center gap-1"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" /> Prev
+                </button>
+                <button
+                  disabled={page >= totalPages}
+                  onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                  className="px-2.5 py-1.5 rounded border border-slate-200 disabled:opacity-40 hover:bg-slate-50 flex items-center gap-1"
+                >
+                  Next <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </Card>
+    </div>
+  );
+};
+
+// ============================================================================
+// 11. PAGE 7: DATA MANAGEMENT & METHODOLOGY
+// ============================================================================
+
+const DataManagementPage = ({ filesState, onFileUpload, analyzedData }) => {
+  const [previewKey, setPreviewKey] = useState('analyzed');
+
+  const fileCards = [
+    { key: 'report', label: 'Preprocessing Report', filename: 'preprocessing_report.txt', accept: '.txt' },
+    { key: 'summary', label: 'Summary Analysis', filename: 'summary_analysis.csv', accept: '.csv' },
+    { key: 'analyzed', label: 'Dataset Analyzed', filename: 'dataset_analyzed.csv', accept: '.csv' },
+    { key: 'cleaned', label: 'Dataset Cleaned', filename: 'dataset_cleaned.csv', accept: '.csv' }
+  ];
+
+  const getStatusBadge = (status) => {
+    switch (status) {
+      case 'Validated':
+        return <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">Validated</span>;
+      case 'Invalid':
+        return <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-800">Invalid</span>;
+      case 'Uploaded':
+        return <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">Uploaded</span>;
+      default:
+        return <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">Missing</span>;
+    }
+  };
+
+  const handleDownloadProcessed = () => {
+    if (!analyzedData || analyzedData.length === 0) return;
+    const headers = ['id', 'app', 'score', 'review', 'sentiment', 'complaint_aspects_normalized', 'subjectivity'];
+    const lines = [
+      headers.join(','),
+      ...analyzedData.map(r => [
+        r.id,
+        `"${r.app}"`,
+        r.score ?? '',
+        `"${String(r.review).replace(/"/g, '""')}"`,
+        `"${r.sentiment}"`,
+        `"${r.aspects.join(';')}"`,
+        `"${r.subjectivity}"`
+      ].join(','))
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'transport_insight_processed_dataset.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const activeFile = filesState[previewKey];
+
+  return (
+    <div className="space-y-6">
+      {/* 4 File Management Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        {fileCards.map(fc => {
+          const st = filesState[fc.key];
+          return (
+            <Card key={fc.key} className="p-5 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className="text-xs font-bold text-[#3979B9] uppercase">{fc.label}</span>
+                  {getStatusBadge(st.status)}
+                </div>
+                <p className="font-mono text-xs font-semibold text-[#142B49] truncate">
+                  {st.fileName || fc.filename}
+                </p>
+
+                {st.meta && (
+                  <div className="mt-3 text-xs text-slate-600 space-y-1 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
+                    <p>Baris: <strong>{st.meta.rows}</strong></p>
+                    {st.meta.cols !== undefined && <p>Kolom: <strong>{st.meta.cols}</strong></p>}
+                  </div>
+                )}
+
+                {st.error && (
+                  <p className="mt-2.5 text-xs text-red-600 bg-red-50 p-2 rounded border border-red-200">
+                    {st.error}
+                  </p>
+                )}
+              </div>
+
+              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#EAF2FA] text-[#142B49] hover:bg-[#dce9f7] cursor-pointer">
+                  <Upload className="w-3.5 h-3.5 text-[#3979B9]" />
+                  <span>{st.status === 'Validated' ? 'Ganti' : 'Upload'}</span>
+                  <input
+                    type="file"
+                    accept={fc.accept}
+                    className="hidden"
+                    onChange={(e) => {
+                      if (e.target.files?.[0]) {
+                        onFileUpload(fc.key, e.target.files[0]);
+                        setPreviewKey(fc.key);
+                        e.target.value = '';
+                      }
+                    }}
+                  />
+                </label>
+
+                {st.status === 'Validated' && (
+                  <button
+                    onClick={() => setPreviewKey(fc.key)}
+                    className={`text-xs font-semibold px-2.5 py-1.5 rounded-lg ${
+                      previewKey === fc.key ? 'bg-[#142B49] text-white' : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    Preview
+                  </button>
+                )}
+              </div>
+            </Card>
+          );
+        })}
+      </div>
+
+      {/* File Inspector & Schema Detection */}
+      <Card className="p-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+          <div>
+            <h3 className="text-base font-bold text-[#142B49]">
+              Inspeksi Struktur & Pratinjau File: {fileCards.find(f => f.key === previewKey)?.label}
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Validasi skema kolom otomatis dan pemeriksaan isi file mentah
+            </p>
+          </div>
+          {analyzedData.length > 0 && (
+            <button
+              onClick={handleDownloadProcessed}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-[#16A36A] text-white hover:bg-emerald-700"
+            >
+              <Download className="w-3.5 h-3.5" /> Download Dataset Terproses
+            </button>
+          )}
+        </div>
+
+        {activeFile.status !== 'Validated' ? (
+          <div className="py-10 text-center text-sm text-slate-500">
+            File <strong>{fileCards.find(f => f.key === previewKey)?.filename}</strong> belum diunggah atau belum valid. Silakan unggah file di atas untuk melihat pratinjau.
+          </div>
+        ) : previewKey === 'report' ? (
+          <div className="mt-4">
+            <pre className="p-5 rounded-xl bg-[#142B49] text-sky-100 font-mono text-xs leading-relaxed overflow-x-auto whitespace-pre-wrap">
+              {activeFile.rawText}
+            </pre>
+          </div>
+        ) : (
+          <div className="mt-4 space-y-4">
+            {/* Detected Schema Mapping */}
+            {activeFile.schema && (
+              <div className="p-4 rounded-xl bg-[#EAF2FA]/60 border border-[#3979B9]/20">
+                <p className="text-xs font-bold text-[#142B49] mb-2">Pemetaan Kolom Otomatis (Auto-Detected Schema):</p>
+                <div className="flex flex-wrap gap-2">
+                  {Object.entries(activeFile.schema).map(([logical, actual]) => (
+                    <span
+                      key={logical}
+                      className={`px-2.5 py-1 rounded-md text-xs font-mono border ${
+                        actual
+                          ? 'bg-white border-emerald-200 text-emerald-800'
+                          : 'bg-slate-100 border-slate-200 text-slate-400'
+                      }`}
+                    >
+                      {logical} → <strong>{actual || 'tidak ditemukan'}</strong>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* All Column Names */}
+            <div>
+              <p className="text-xs font-semibold text-slate-600 mb-1.5">
+                Daftar Lengkap Nama Kolom ({activeFile.headers.length} kolom):
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {activeFile.headers.map(h => (
+                  <span key={h} className="px-2.5 py-1 rounded bg-slate-100 text-slate-700 font-mono text-xs">
+                    {h}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {/* Preview Table */}
+            <div className="overflow-x-auto border border-slate-200 rounded-lg">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 font-semibold text-slate-600">
+                  <tr>
+                    {activeFile.headers.map(h => (
+                      <th key={h} className="py-2.5 px-3 whitespace-nowrap">{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {activeFile.rows.slice(0, 10).map((row, idx) => (
+                    <tr key={idx} className="hover:bg-slate-50">
+                      {activeFile.headers.map(h => (
+                        <td key={h} className="py-2 px-3 text-slate-700 max-w-xs truncate">{row[h]}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </Card>
+
+      {/* Methodology & Calculation Documentation */}
+      <Card className="p-6">
+        <div className="flex items-center gap-2 mb-4">
+          <BookOpen className="w-5 h-5 text-[#3979B9]" />
+          <h3 className="text-base font-bold text-[#142B49]">Metodologi Penelitian & Logika Perhitungan</h3>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-slate-600 leading-relaxed">
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+            <p className="font-bold text-[#142B49]">1. Sumber & Cakupan Data</p>
+            <p>
+              Data berasal dari ulasan pengguna aplikasi layanan transportasi online di Indonesia (<strong>Gojek</strong>, <strong>Grab</strong>, dan <strong>Maxim</strong>) yang telah melalui tahapan preprocessing (pembersihan teks, normalisasi, pelabelan sentimen, ekstraksi aspek keluhan, dan klasifikasi subjektivitas) pada Google Colab.
+            </p>
+            <p className="font-bold text-[#142B49] pt-1">2. Definisi Sentimen & Subjektivitas</p>
+            <p>
+              Sentimen dikategorikan menjadi <em>Positive</em>, <em>Negative</em>, dan <em>Neutral</em> berdasarkan model/anotasi pada dataset. Subjektivitas mempertahankan label asli dataset (<em>Objective</em> untuk pernyataan faktual/kejadian, dan <em>Subjective</em> untuk opini/perasaan personal).
+            </p>
+          </div>
+
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+            <p className="font-bold text-[#142B49]">3. Formula Persentase Aspek Keluhan Negatif</p>
+            <p>
+              <code>Persentase Aspek = (Jumlah Kemunculan Aspek pada Ulasan Negatif / Total Seluruh Kemunculan 5 Aspek Utama pada Ulasan Negatif) × 100%</code>.
+              Satu ulasan dapat memuat lebih dari satu aspek berbeda (multi-label), namun duplikasi aspek yang sama dalam satu ulasan hanya dihitung satu kali. Kategori <em>Lainnya / Tidak Teridentifikasi</em> dipisahkan dari 5 aspek inti.
+            </p>
+            <p className="font-bold text-[#142B49] pt-1">4. Keterbatasan & Perbandingan Proporsional</p>
+            <p>
+              Karena jumlah total ulasan antar aplikasi tidak selalu seimbang, perbandingan kualitas layanan antar aplikasi menggunakan rasio/persentase masing-masing aplikasi dengan denominator platform terkait, bukan sekadar frekuensi absolut.
+            </p>
+          </div>
+        </div>
+      </Card>
+    </div>
+  );
+};
+
+// ============================================================================
+// 12. MAIN APP SHELL & STATE MANAGEMENT
+// ============================================================================
+
+export default function App() {
+  const [activePage, setActivePage] = useState('overview');
+  const [globalAppFilter, setGlobalAppFilter] = useState('ALL');
+  const [isLoadingFile, setIsLoadingFile] = useState(false);
+
+  const [filesState, setFilesState] = useState({
+    report: { status: 'Missing', fileName: '', rawText: '', meta: null, error: null },
+    summary: { status: 'Missing', fileName: '', headers: [], rows: [], schema: null, meta: null, error: null },
+    analyzed: { status: 'Missing', fileName: '', headers: [], rows: [], schema: null, meta: null, error: null },
+    cleaned: { status: 'Missing', fileName: '', headers: [], rows: [], schema: null, meta: null, error: null }
+  });
+
+  // Handle file upload & strict validation
+  const handleFileUpload = useCallback((fileKey, file) => {
+    setIsLoadingFile(true);
+    const reader = new FileReader();
+
+    reader.onload = (event) => {
+      try {
+        const content = event.target.result;
+
+        if (fileKey === 'report') {
+          if (!content || !content.trim()) {
+            throw new Error('File preprocessing_report.txt kosong.');
+          }
+          const lines = content.trim().split('\n').filter(Boolean);
+          setFilesState(prev => ({
+            ...prev,
+            report: {
+              status: 'Validated',
+              fileName: file.name,
+              rawText: content,
+              meta: { rows: lines.length },
+              error: null
+            }
+          }));
+        } else {
+          const { headers, rows } = parseCSV(content);
+          if (headers.length === 0 || rows.length === 0) {
+            throw new Error('File CSV kosong atau format kolom tidak terbaca.');
+          }
+
+          const schema = detectSchema(headers);
+
+          if (fileKey === 'analyzed') {
+            if (!schema.review && !schema.translatedReview) {
+              throw new Error(`Kolom teks ulasan (review/ulasan) tidak ditemukan. Kolom tersedia: ${headers.join(', ')}`);
+            }
+            if (!schema.sentiment && !schema.score) {
+              throw new Error(`Kolom sentimen (sentiment) atau rating (score) tidak ditemukan. Kolom tersedia: ${headers.join(', ')}`);
+            }
+          }
+
+          setFilesState(prev => ({
+            ...prev,
+            [fileKey]: {
+              status: 'Validated',
+              fileName: file.name,
+              headers,
+              rows,
+              schema,
+              meta: { rows: rows.length, cols: headers.length },
+              error: null
+            }
+          }));
+        }
+      } catch (err) {
+        setFilesState(prev => ({
+          ...prev,
+          [fileKey]: {
+            ...prev[fileKey],
+            status: 'Invalid',
+            fileName: file.name,
+            error: err.message || 'Gagal memvalidasi struktur file.'
+          }
+        }));
+      } finally {
+        setIsLoadingFile(false);
+      }
+    };
+
+    reader.onerror = () => {
+      setFilesState(prev => ({
+        ...prev,
+        [fileKey]: {
+          ...prev[fileKey],
+          status: 'Invalid',
+          fileName: file.name,
+          error: 'Terjadi kesalahan sistem saat membaca file dari perangkat.'
+        }
+      }));
+      setIsLoadingFile(false);
+    };
+
+    reader.readAsText(file, 'UTF-8');
+  }, []);
+
+  // Processed normalized records from dataset_analyzed.csv
+  const normalizedAnalyzedData = useMemo(() => {
+    const analyzed = filesState.analyzed;
+    if (analyzed.status !== 'Validated' || !analyzed.rows.length) return [];
+    return processAnalyzedDataset(analyzed.rows, analyzed.schema);
+  }, [filesState.analyzed]);
+
+  // Apply global platform filter
+  const globallyFilteredData = useMemo(() => {
+    if (globalAppFilter === 'ALL') return normalizedAnalyzedData;
+    return normalizedAnalyzedData.filter(d => d.app === globalAppFilter);
+  }, [normalizedAnalyzedData, globalAppFilter]);
+
+  const availableApps = useMemo(() => {
+    return Array.from(new Set(normalizedAnalyzedData.map(d => d.app)));
+  }, [normalizedAnalyzedData]);
+
+  const isDatasetReady = filesState.analyzed.status === 'Validated' && normalizedAnalyzedData.length > 0;
+
+  const navItems = [
+    { id: 'overview', label: 'Overview', icon: LayoutDashboard, desc: 'Ringkasan metrik & temuan utama pengalaman pengguna' },
+    { id: 'sentiment', label: 'Sentiment Analysis', icon: MessageSquareText, desc: 'Analisis persepsi positif, negatif, dan netral pengguna' },
+    { id: 'complaint', label: 'Complaint Analysis', icon: AlertTriangle, desc: 'Identifikasi mendalam 5 aspek keluhan layanan' },
+    { id: 'decision', label: 'Decision Support', icon: Target, desc: 'Penentuan prioritas perbaikan berbasis threshold 30%' },
+    { id: 'subjectivity', label: 'Subjectivity Analysis', icon: Eye, desc: 'Perbandingan ulasan objektif berbasis fakta vs opini subjektif' },
+    { id: 'explorer', label: 'Data Explorer', icon: Database, desc: 'Eksplorasi tabel ulasan lengkap dengan multi-filter & ekspor' },
+    { id: 'management', label: 'Data Management', icon: FolderCog, desc: 'Manajemen file preprocessing, validasi skema & metodologi' }
+  ];
+
+  const currentNav = navItems.find(n => n.id === activePage) || navItems[0];
+
+  return (
+    <div className="min-h-screen flex bg-[#F6F8FB] text-[#202B3C] font-sans">
+      {/* Left Sidebar */}
+      <aside className="w-64 bg-white border-r border-slate-200 flex flex-col justify-between shrink-0 sticky top-0 h-screen">
+        <div>
+          {/* Brand Logo */}
+          <div className="p-6 border-b border-slate-100">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[#142B49] flex items-center justify-center text-white font-extrabold text-base shadow-xs">
+                TI
+              </div>
+              <div>
+                <h1 className="text-sm font-extrabold tracking-tight text-[#142B49] leading-none">
+                  TRANSPORT INSIGHT
+                </h1>
+                <p className="text-[10px] text-[#3979B9] font-medium mt-1 leading-tight">
+                  Understanding User Experience
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Navigation Menu */}
+          <nav className="p-3.5 space-y-1">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activePage === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setActivePage(item.id)}
+                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all ${
+                    isActive
+                      ? 'bg-[#142B49] text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-[#EAF2FA]/60 hover:text-[#142B49]'
+                  }`}
+                >
+                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-sky-300' : 'text-slate-400'}`} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Dataset Status Footer in Sidebar */}
+        <div className="p-4 m-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
+          <p className="font-bold text-[#142B49] mb-2 flex items-center justify-between">
+            <span>Status File Dataset</span>
+            <span className="text-[10px] text-slate-400">
+              {Object.values(filesState).filter(f => f.status === 'Validated').length}/4 Valid
+            </span>
+          </p>
+          <div className="space-y-1.5">
+            {[
+              { key: 'analyzed', label: 'dataset_analyzed.csv' },
+              { key: 'summary', label: 'summary_analysis.csv' },
+              { key: 'cleaned', label: 'dataset_cleaned.csv' },
+              { key: 'report', label: 'preprocessing_report.txt' }
+            ].map(f => {
+              const ok = filesState[f.key].status === 'Validated';
+              return (
+                <div key={f.key} className="flex items-center justify-between text-[11px]">
+                  <span className="text-slate-600 truncate max-w-[140px]">{f.label}</span>
+                  <span className={`font-semibold ${ok ? 'text-emerald-600' : 'text-slate-400'}`}>
+                    {ok ? '● Ready' : '○ Missing'}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Top Header Bar */}
+        <header className="bg-white border-b border-slate-200 px-6 py-4 sticky top-0 z-10">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2.5">
+                <h2 className="text-lg font-bold text-[#142B49]">{currentNav.label}</h2>
+                {isDatasetReady ? (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <CheckCircle2 className="w-3 h-3" /> {normalizedAnalyzedData.length.toLocaleString('id-ID')} Ulasan Aktif
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                    <AlertCircle className="w-3 h-3" /> Menunggu Dataset
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5">{currentNav.desc}</p>
+            </div>
+
+            {/* Global Filter & Reset */}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5">
+                <Filter className="w-3.5 h-3.5 text-[#3979B9]" />
+                <span className="text-xs font-medium text-slate-500">Platform:</span>
+                <select
+                  value={globalAppFilter}
+                  disabled={!isDatasetReady}
+                  onChange={(e) => setGlobalAppFilter(e.target.value)}
+                  className="text-xs font-bold text-[#142B49] bg-transparent focus:outline-none disabled:opacity-50"
+                >
+                  <option value="ALL">Semua Aplikasi</option>
+                  {availableApps.map(app => (
+                    <option key={app} value={app}>{app}</option>
+                  ))}
+                </select>
+              </div>
+
+              {globalAppFilter !== 'ALL' && (
+                <button
+                  onClick={() => setGlobalAppFilter('ALL')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#EAF2FA] text-[#142B49] hover:bg-[#dce9f7] transition-colors"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-[#3979B9]" />
+                  Reset Filter
+                </button>
+              )}
+            </div>
+          </div>
+        </header>
+
+        {/* Loading Banner */}
+        {isLoadingFile && (
+          <div className="bg-[#3979B9] text-white text-xs font-semibold px-6 py-2 text-center">
+            Sedang memproses dan memvalidasi struktur file...
+          </div>
+        )}
+
+        {/* Dynamic Page Content */}
+        <main className="p-6 max-w-[1440px] w-full mx-auto flex-1">
+          {!isDatasetReady && activePage !== 'management' ? (
+            <UploadOnboardingView
+              filesState={filesState}
+              onFileUpload={handleFileUpload}
+              onNavigateToManagement={() => setActivePage('management')}
+            />
+          ) : (
+            <>
+              {activePage === 'overview' && (
+                <OverviewPage data={globallyFilteredData} globalAppFilter={globalAppFilter} />
+              )}
+              {activePage === 'sentiment' && (
+                <SentimentAnalysisPage data={globallyFilteredData} />
+              )}
+              {activePage === 'complaint' && (
+                <ComplaintAnalysisPage data={globallyFilteredData} />
+              )}
+              {activePage === 'decision' && (
+                <DecisionSupportPage data={normalizedAnalyzedData} />
+              )}
+              {activePage === 'subjectivity' && (
+                <SubjectivityAnalysisPage data={globallyFilteredData} />
+              )}
+              {activePage === 'explorer' && (
+                <DataExplorerPage data={globallyFilteredData} cleanedData={filesState.cleaned} />
+              )}
+              {activePage === 'management' && (
+                <DataManagementPage
+                  filesState={filesState}
+                  onFileUpload={handleFileUpload}
+                  analyzedData={normalizedAnalyzedData}
+                />
+              )}
+            </>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
