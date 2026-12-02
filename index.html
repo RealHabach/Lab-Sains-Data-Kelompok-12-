@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gojek Competitive Intelligence — Analisis Ulasan Kompetitor (Gojek vs Grab &amp; Maxim)</title>
+  <meta name="description" content="Dashboard analisis kompetitor berbasis ulasan pengguna aplikasi Gojek, Grab, dan Maxim dari sudut pandang strategis Gojek." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <!-- Top Executive Navigation -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <div class="brand-logo" aria-hidden="true">
+          <span class="brand-dot"></span>
+        </div>
+        <div>
+          <div class="brand-eyebrow">GOJEK COMPETITIVE INTELLIGENCE · POV INTERNAL GOJEK</div>
+          <h1 class="brand-title">Benchmark Persepsi &amp; Pengalaman Pengguna</h1>
+        </div>
+      </div>
+
+      <nav class="nav-pills" aria-label="Navigasi Bagian">
+        <a href="#ringkasan" class="nav-pill active">Ringkasan</a>
+        <a href="#aspek" class="nav-pill">Matriks Aspek</a>
+        <a href="#akar-masalah" class="nav-pill">Akar Masalah</a>
+        <a href="#churn" class="nav-pill">Sinyal Churn</a>
+        <a href="#strategi" class="nav-pill">Rekomendasi</a>
+        <a href="#explorer" class="nav-pill">Eksplorasi Ulasan</a>
+      </nav>
+
+      <div class="topbar-actions">
+        <label class="btn btn-ghost btn-sm upload-btn" title="Unggah CSV baru dengan format kolom yang sama">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span>Impor CSV</span>
+          <input type="file" id="csvUploadInput" accept=".csv" hidden />
+        </label>
+        <button id="exportCsvBtn" class="btn btn-ghost btn-sm" title="Ekspor data terfilter ke CSV">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Ekspor</span>
+        </button>
+        <button id="themeToggleBtn" class="btn btn-icon" title="Ubah Mode Terang / Gelap" aria-label="Toggle tema">
+          <svg id="iconMoon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg id="iconSun" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Global Interactive Filter Bar -->
+    <div class="filter-bar">
+      <div class="filter-bar-inner">
+        <div class="filter-group">
+          <span class="filter-label">Fokus Aplikasi</span>
+          <div class="segmented" id="appFilterGroup" role="group" aria-label="Filter Aplikasi">
+            <button class="seg-btn active" data-app="ALL">Semua</button>
+            <button class="seg-btn" data-app="Gojek"><i class="dot dot-gojek"></i>Gojek</button>
+            <button class="seg-btn" data-app="Grab"><i class="dot dot-grab"></i>Grab</button>
+            <button class="seg-btn" data-app="Maxim"><i class="dot dot-maxim"></i>Maxim</button>
+          </div>
+        </div>
+
+        <div class="filter-group">
+          <label class="filter-label" for="sentimentFilter">Sentimen</label>
+          <select id="sentimentFilter" class="select-input">
+            <option value="ALL">Semua Sentimen</option>
+            <option value="Negatif">Negatif (1–2 ★)</option>
+            <option value="Netral">Netral (3 ★)</option>
+            <option value="Positif">Positif (4–5 ★)</option>
+          </select>
+        </div>
+
+        <div class="filter-group">
+          <label class="filter-label" for="aspectFilter">Aspek Keluhan</label>
+          <select id="aspectFilter" class="select-input">
+            <option value="ALL">Semua Aspek</option>
+            <option value="Pengemudi">Pengemudi</option>
+            <option value="Aplikasi">Aplikasi</option>
+            <option value="Harga">Harga</option>
+            <option value="Pembayaran">Pembayaran</option>
+            <option value="Pelayanan">Pelayanan</option>
+            <option value="Lainnya">Lainnya</option>
+          </select>
+        </div>
+
+        <div class="filter-group">
+          <label class="filter-label" for="subjectivityFilter">Subjektivitas</label>
+          <select id="subjectivityFilter" class="select-input">
+            <option value="ALL">Semua Tipe</option>
+            <option value="0">Objektif / Fakta (0)</option>
+            <option value="1">Subjektif / Opini (1)</option>
+          </select>
+        </div>
+
+        <div class="filter-group filter-search">
+          <label class="filter-label" for="keywordSearch">Cari Kata Kunci</label>
+          <div class="search-wrap">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input id="keywordSearch" type="search" class="text-input" placeholder="Mis. hujan, paylater, vermuk, cancel..." />
+          </div>
+        </div>
+
+        <div class="filter-status">
+          <span id="filteredCounter" class="counter-pill">1.338 / 1.338 ulasan</span>
+          <button id="resetFiltersBtn" class="btn btn-text" title="Atur ulang semua filter">Reset</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- SECTION 1: Executive Summary & KPI Command Strip -->
+    <section id="ringkasan" class="section">
+      <div class="section-head">
+        <div>
+          <span class="section-tag">01 · EXECUTIVE SUMMARY (POV GOJEK)</span>
+          <h2>Posisi Gojek di Mata Pengguna vs Grab &amp; Maxim</h2>
+        </div>
+        <div class="legend-inline">
+          <span class="legend-item"><i class="dot dot-gojek"></i>Gojek (Anchor)</span>
+          <span class="legend-item"><i class="dot dot-grab"></i>Grab</span>
+          <span class="legend-item"><i class="dot dot-maxim"></i>Maxim</span>
+        </div>
+      </div>
+
+      <!-- KPI Cards -->
+      <div class="kpi-grid" id="kpiGrid">
+        <!-- Populated dynamically by app.js -->
+      </div>
+
+      <!-- Strategic Gojek Brief -->
+      <div class="brief-grid">
+        <article class="brief-card brief-danger">
+          <div class="brief-head">
+            <span class="brief-badge badge-danger">Titik Kritis Gojek</span>
+            <h3>Kalah di Harga, Hujan &amp; Pembayaran</h3>
+          </div>
+          <p>
+            Gojek mencatat skor rata-rata terendah (<strong>2,30 ★</strong>) dan sentimen negatif tertinggi (<strong>62,6%</strong>).
+            <strong>Pembayaran</strong> menjadi titik paling berdarah (<strong>85,2% negatif · 1,49 ★</strong>) akibat blokir PayLater dan keluhan potongan mitra,
+            diikuti lonjakan cancel saat hujan (<strong>7,4%</strong> ulasan Gojek vs <strong>2,2%</strong> Maxim).
+          </p>
+        </article>
+
+        <article class="brief-card brief-success">
+          <div class="brief-head">
+            <span class="brief-badge badge-gojek">Keunggulan Gojek</span>
+            <h3>Akurasi Maps &amp; Keamanan Armada</h3>
+          </div>
+          <p>
+            Keluhan <strong>Maps/GPS</strong> di Gojek hanya <strong>10,5%</strong> — jauh lebih rendah dari Grab (<strong>16,5%</strong>) dan Maxim (<strong>21,6%</strong>).
+            Maxim juga rentan keluhan identitas/plat kendaraan tidak sesuai serta helm kotor (<strong>20,5%</strong> topik armada).
+            Ini modal kuat Gojek untuk menang di segmen reliabilitas &amp; keamanan.
+          </p>
+        </article>
+
+        <article class="brief-card brief-warning">
+          <div class="brief-head">
+            <span class="brief-badge badge-amber">Sinyal Ancaman Kompetitor</span>
+            <h3>6,0% Ulasan Gojek Berniat Pindah</h3>
+          </div>
+          <p>
+            Sebanyak <strong>45 ulasan Gojek (6,0%)</strong> menyebut niat pindah/uninstall ke "aplikasi sebelah".
+            Menariknya, di ulasan Grab (<strong>3,5%</strong>) dan Maxim (<strong>6,0%</strong>) juga banyak menyebut Gojek sebagai pembanding—menandakan
+            pengguna Indonesia sangat sensitif harga namun tetap merindukan kestabilan fitur Gojek.
+          </p>
+        </article>
+      </div>
+
+      <!-- Row 1 Charts: Rating & Sentiment -->
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3>Distribusi Rating Bintang (1★ – 5★)</h3>
+              <p class="card-sub">Proporsi (%) rating per aplikasi dalam cakupan filter aktif</p>
+            </div>
+            <span class="pill-metric" id="ratingGapBadge">Gap vs Maxim: -0,79 ★</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="ratingDistChart"></canvas>
+          </div>
+          <div class="chart-insight">
+            <strong>Insight Analis:</strong> Lebih dari separuh ulasan Gojek (<strong>54,2%</strong>) adalah bintang 1, sedangkan Maxim meraih <strong>39,6%</strong> bintang 5. Menurunkan konversi keluhan bintang 1–2 di Gojek memberi dampak terbesar ke rating toko aplikasi.
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3>Komposisi Sentimen &amp; Net Sentiment Score</h3>
+              <p class="card-sub">NSS = % Positif dikurangi % Negatif (semakin tinggi semakin sehat)</p>
+            </div>
+            <span class="pill-metric" id="nssBadge">NSS Gojek: -35,1%</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="sentimentChart"></canvas>
+          </div>
+          <div class="chart-insight">
+            <strong>Insight Analis:</strong> Hanya Maxim yang mencatat Net Sentiment positif (<strong>+6,0%</strong>). Grab berada di <strong>-24,1%</strong> dan Gojek di <strong>-35,1%</strong>, menandakan friksi operasional Gojek paling vokal disuarakan pengguna.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: Aspect Battlefield -->
+    <section id="aspek" class="section">
+      <div class="section-head">
+        <div>
+          <span class="section-tag">02 · ASPECT BATTLEFIELD</span>
+          <h2>Matriks Performa per Aspek Keluhan</h2>
+        </div>
+        <p class="section-desc">Klik baris aspek pada tabel untuk memfilter seluruh dashboard ke aspek tersebut.</p>
+      </div>
+
+      <div class="grid-asymmetric">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3>Heatmap Volume, Tingkat Negatif &amp; Skor Aspek</h3>
+              <p class="card-sub">Satu ulasan dapat memiliki lebih dari satu label aspek (multi-label)</p>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table class="matrix-table" id="aspectMatrixTable">
+              <thead>
+                <tr>
+                  <th>Aspek</th>
+                  <th>Gojek<br><small>Vol · %Neg · ★</small></th>
+                  <th>Grab<br><small>Vol · %Neg · ★</small></th>
+                  <th>Maxim<br><small>Vol · %Neg · ★</small></th>
+                  <th>Gap Gojek vs Terbaik</th>
+                </tr>
+              </thead>
+              <tbody>
+                <!-- Populated dynamically -->
+              </tbody>
+            </table>
+          </div>
+          <div class="chart-insight">
+            <strong>Temuan Utama:</strong> Aspek <strong>Pengemudi</strong> mendominasi volume di semua aplikasi (60,7%–82,8%). Namun secara keparahan (<em>severity</em>), aspek <strong>Pembayaran</strong> Gojek mencatat <strong>85,2% negatif (1,49 ★)</strong> — jauh tertinggal dibanding Grab (2,19 ★) dan Maxim (2,06 ★).
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3>Radar Kepuasan Multi-Aspek</h3>
+              <p class="card-sub">Rata-rata skor bintang (1–5) pada setiap aspek</p>
+            </div>
+          </div>
+          <div class="chart-wrap chart-wrap-tall">
+            <canvas id="aspectRadarChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: Root-Cause NLP Sub-Themes & Subjectivity -->
+    <section id="akar-masalah" class="section">
+      <div class="section-head">
+        <div>
+          <span class="section-tag">03 · ROOT-CAUSE MINING &amp; DATA RIGOR</span>
+          <h2>Peta Akar Masalah Operasional &amp; Analisis Subjektivitas</h2>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3>11 Tema Akar Masalah (% Kemunculan per Aplikasi)</h3>
+              <p class="card-sub">Ekstraksi kata kunci langsung dari teks ulasan terbersihkan. Klik tema untuk eksplorasi.</p>
+            </div>
+          </div>
+          <div class="chart-wrap chart-wrap-xl">
+            <canvas id="themesChart"></canvas>
+          </div>
+          <div class="chart-insight">
+            <strong>Diagnosis Gojek:</strong> Gojek tertinggi pada keluhan <strong>Waktu Tunggu/Jarak Jauh (34,4%)</strong>, <strong>Bug/Login/Verifikasi Muka (27,8%)</strong>, <strong>Cancel Driver (17,9%)</strong>, <strong>Potongan Driver/Aceng (10,6%)</strong>, dan <strong>Hujan (7,4%)</strong>. Sebaliknya, Maxim paling bermasalah di <strong>Maps/GPS (21,6%)</strong>.
+          </div>
+        </div>
+
+        <div class="card card-stack">
+          <div>
+            <div class="card-head">
+              <div>
+                <h3>Objektif (Fakta) vs Subjektif (Opini)</h3>
+                <p class="card-sub">Proporsi sentimen negatif pada laporan faktual vs opini emosional</p>
+              </div>
+            </div>
+            <div class="chart-wrap">
+              <canvas id="subjectivityChart"></canvas>
+            </div>
+          </div>
+
+          <div class="quality-box">
+            <div class="quality-head">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+              <h4>Catatan Audit Kualitas Data (Senior Analyst Note)</h4>
+            </div>
+            <ul class="quality-list">
+              <li><strong>Ulasan Faktual Lebih Kritis:</strong> Sekitar <strong>32,3%</strong> dataset adalah laporan objektif (<code>subjectivity = 0</code>), dengan tingkat negatif lebih tinggi (Gojek <strong>67,6%</strong> vs subjektif <strong>60,3%</strong>) karena berisi laporan bug login, gagal bayar, dan durasi tunggu nyata.</li>
+              <li><strong>Pemetaan Skor → Sentimen:</strong> Label <code>sentiment</code> pada dataset ini berkorespondensi 100% dengan skor bintang (1–2 Negatif, 3 Netral, 4–5 Positif). Terdapat anomali ulasan keluhan yang sengaja memberi 5★ agar dibaca developer.</li>
+              <li><strong>Template Otomatis Maxim:</strong> Ditemukan <strong>12 ulasan</strong> template otomatis pada Maxim (<em>"selamat menikmati perjalanan anda rating ..."</em>) yang menaikkan porsi positif Maxim secara artifisial.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: Competitor Switching & Churn Intelligence -->
+    <section id="churn" class="section">
+      <div class="section-head">
+        <div>
+          <span class="section-tag">04 · CHURN &amp; COMPETITOR SWITCHING</span>
+          <h2>Sinyal Perpindahan Pengguna &amp; Perbandingan Langsung</h2>
+        </div>
+      </div>
+
+      <div class="churn-grid">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3>Matriks Sebutan Kompetitor &amp; Niat Pindah</h3>
+              <p class="card-sub">Persentase ulasan yang menyebut aplikasi pesaing atau kata kunci pindah/uninstall</p>
+            </div>
+          </div>
+          <div id="churnStatsContainer" class="churn-cards">
+            <!-- Populated dynamically -->
+          </div>
+          <div class="chart-insight">
+            <strong>Membaca Dinamika Pasar:</strong> Pengguna Gojek yang berniat pindah paling sering memicu keluhan <em>harga/hilangnya promo Gojek Plus</em> serta <em>driver cancel/sulit saat hujan</em>. Sementara pengguna Grab &amp; Maxim yang menyebut Gojek menyoroti <em>keandalan sistem pesan &amp; kejelasan titik maps Gojek</em>.
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3>Kutipan Verbatim Lintas Kompetitor</h3>
+              <p class="card-sub">Suara nyata pengguna saat membandingkan Gojek, Grab, dan Maxim</p>
+            </div>
+            <div class="tab-pills" id="churnTabGroup">
+              <button class="tab-pill active" data-churn-tab="gojek_leave">Gojek → Kompetitor</button>
+              <button class="tab-pill" data-churn-tab="grab_vs_gojek">Grab ↔ Gojek</button>
+              <button class="tab-pill" data-churn-tab="maxim_vs_gojek">Maxim ↔ Gojek</button>
+            </div>
+          </div>
+          <div id="churnQuotesList" class="quotes-list">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 5: Strategic Action Plan for Gojek -->
+    <section id="strategi" class="section">
+      <div class="section-head">
+        <div>
+          <span class="section-tag">05 · STRATEGIC ACTION PLAN FOR GOJEK</span>
+          <h2>Rekomendasi Prioritas Berbasis Data</h2>
+        </div>
+        <p class="section-desc">Klik tombol "Lihat Bukti Ulasan" pada tiap inisiatif untuk meninjau keluhan terkait secara langsung.</p>
+      </div>
+
+      <div class="roadmap-grid">
+        <article class="roadmap-card">
+          <div class="roadmap-top">
+            <span class="prio-badge prio-p0">P0 · KRITIS</span>
+            <span class="impact-tag">85,2% Negatif · 1,49 ★</span>
+          </div>
+          <h3>1. Audit PayLater, Auto-Renewal Gojek Plus &amp; Transparansi Refund</h3>
+          <p>
+            Aspek <strong>Pembayaran</strong> memiliki keparahan tertinggi di Gojek. Keluhan berulang meliputi PayLater tiba-tiba terblokir padahal cicilan lancar, langganan Gojek Plus terpotong otomatis tanpa klaim promo, serta CS bot yang menutup tiket pengembalian dana.
+          </p>
+          <div class="roadmap-actions">
+            <span class="kpi-target">Target: Turunkan Negatif Pembayaran &lt; 55%</span>
+            <button class="btn btn-outline btn-sm" data-quick-filter='{"app":"Gojek","aspect":"Pembayaran"}'>Lihat Bukti Ulasan →</button>
+          </div>
+        </article>
+
+        <article class="roadmap-card">
+          <div class="roadmap-top">
+            <span class="prio-badge prio-p0">P0 · OPERASIONAL</span>
+            <span class="impact-tag">17,9% Cancel · 7,4% Hujan</span>
+          </div>
+          <h3>2. Perbaiki Algoritma Matching Radius &amp; Insentif Cuaca Hujan</h3>
+          <p>
+            Gojek mengalami keluhan <strong>Jarak Jauh/Waktu Tunggu (34,4%)</strong> dan <strong>Cancel Driver (17,9%)</strong> jauh lebih tinggi dari Maxim (7,1%). Pengguna sering mendapat driver jauh meski unit di sekitar banyak, serta penolakan massal GoCar Hemat &amp; saat hujan.
+          </p>
+          <div class="roadmap-actions">
+            <span class="kpi-target">Target: Radius Jemput ≤ 2 km &amp; Bonus Hujan Dinamis</span>
+            <button class="btn btn-outline btn-sm" data-quick-filter='{"app":"Gojek","theme":"rain"}'>Lihat Bukti Hujan →</button>
+          </div>
+        </article>
+
+        <article class="roadmap-card">
+          <div class="roadmap-top">
+            <span class="prio-badge prio-p1">P1 · EKOSISTEM MITRA</span>
+            <span class="impact-tag">10,6% Keluhan Potongan</span>
+          </div>
+          <h3>3. Rekalibrasi Skema Hemat/Aceng &amp; Sanksi Pembatalan Sepihak</h3>
+          <p>
+            Uniknya, <strong>10,6% ulasan pengguna Gojek</strong> ikut memprotes potongan mitra ("bayar 15rb driver terima 5rb") yang memicu driver meminta tip paksa atau transaksi offline. Penyelarasan margin GoRide/GoCar Hemat akan langsung menurunkan friksi pengemudi-penumpang.
+          </p>
+          <div class="roadmap-actions">
+            <span class="kpi-target">Target: Tekan Cancel Driver Hemat -40%</span>
+            <button class="btn btn-outline btn-sm" data-quick-filter='{"app":"Gojek","theme":"welfare"}'>Lihat Bukti Mitra →</button>
+          </div>
+        </article>
+
+        <article class="roadmap-card">
+          <div class="roadmap-top">
+            <span class="prio-badge prio-p1">P1 · PRODUK &amp; POSITIONING</span>
+            <span class="impact-tag">27,8% Bug/Vermuk · Edge Maps</span>
+          </div>
+          <h3>4. Sederhanakan Verifikasi Wajah (Vermuk) &amp; Jual Keunggulan Maps/Safety</h3>
+          <p>
+            Perbaiki kegagalan login <em>vermuk</em> &amp; notifikasi chat driver yang tertunda (27,8% ulasan Gojek menyebut isu teknis). Di sisi pemasaran, tonjolkan keunggulan Gojek pada <strong>akurasi titik jemput &amp; verifikasi armada/helm</strong>—titik lemah terbesar Maxim (21,6% isu Maps).
+          </p>
+          <div class="roadmap-actions">
+            <span class="kpi-target">Target: Fallback OTP/Email &amp; Kampanye Safety</span>
+            <button class="btn btn-outline btn-sm" data-quick-filter='{"app":"Gojek","theme":"tech"}'>Lihat Bukti Teknis →</button>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- SECTION 6: Interactive Voice of Customer Explorer -->
+    <section id="explorer" class="section">
+      <div class="section-head">
+        <div>
+          <span class="section-tag">06 · VOICE OF CUSTOMER EXPLORER</span>
+          <h2>Penjelajah Ulasan Lengkap (1.338 Data Terlabeli)</h2>
+        </div>
+        <div class="explorer-controls">
+          <label class="toggle-label">
+            <input type="checkbox" id="showTranslationToggle" />
+            <span>Tampilkan Terjemahan Inggris</span>
+          </label>
+          <select id="sortSelect" class="select-input">
+            <option value="id-asc">Urutan Asli Dataset</option>
+            <option value="score-asc">Rating Terendah (1★ → 5★)</option>
+            <option value="score-desc">Rating Tertinggi (5★ → 1★)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="card">
+        <div id="activeThemePillBar" class="active-theme-bar hidden">
+          <span>Filter Tema Aktif: <strong id="activeThemeName"></strong></span>
+          <button id="clearThemeBtn" class="btn btn-text">Hapus Filter Tema</button>
+        </div>
+
+        <div class="table-responsive">
+          <table class="voc-table">
+            <thead>
+              <tr>
+                <th style="width: 56px;">#</th>
+                <th style="width: 96px;">Aplikasi</th>
+                <th style="width: 84px;">Skor</th>
+                <th style="width: 100px;">Sentimen</th>
+                <th style="width: 170px;">Aspek Keluhan</th>
+                <th style="width: 105px;">Tipe</th>
+                <th>Isi Ulasan</th>
+              </tr>
+            </thead>
+            <tbody id="vocTableBody">
+              <!-- Populated dynamically -->
+            </tbody>
+          </table>
+        </div>
+
+        <div class="pagination-bar">
+          <span id="paginationInfo" class="pagination-info">Menampilkan 1–20 dari 1.338 ulasan</span>
+          <div class="pagination-btns">
+            <button id="prevPageBtn" class="btn btn-ghost btn-sm">← Sebelumnya</button>
+            <span id="pageIndicator" class="page-num">Hal 1 / 67</span>
+            <button id="nextPageBtn" class="btn btn-ghost btn-sm">Berikutnya →</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div>
+        <strong>Gojek Competitive Intelligence Dashboard</strong> · Dibangun dari <code>dataset_analyzed.csv</code> (1.338 ulasan terlabeli: Gojek, Grab, Maxim).
+      </div>
+      <div>
+        Siap di-deploy ke Netlify (Static Zero-Build).
+      </div>
+    </div>
+  </footer>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
