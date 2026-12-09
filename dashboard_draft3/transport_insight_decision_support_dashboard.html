@@ -1,0 +1,2132 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TRANSPORT INSIGHT — Decision Support Dashboard</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js & Annotation Plugin -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            navy: '#142B49',
+            primaryBlue: '#3979B9',
+            lightBlue: '#EAF2FA',
+            positiveGreen: '#16A36A',
+            negativeRed: '#DC5555',
+            neutralOrange: '#E8AD42',
+            bgMain: '#F6F8FB',
+            textMain: '#202B3C'
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-[#F6F8FB] text-[#202B3C] font-sans antialiased">
+  <div class="min-h-screen flex flex-col md:flex-row">
+    <!-- Left Sidebar -->
+    <aside class="w-full md:w-64 bg-white border-b md:border-b-0 md:border-r border-slate-200 flex flex-col justify-between shrink-0 md:sticky md:top-0 md:h-screen z-20">
+      <div>
+        <!-- Brand Logo -->
+        <div class="p-5 md:p-6 border-b border-slate-100 flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-xl bg-[#142B49] flex items-center justify-center text-white font-extrabold text-base shadow-xs">
+              TI
+            </div>
+            <div>
+              <h1 class="text-sm font-extrabold tracking-tight text-[#142B49] leading-none">
+                TRANSPORT INSIGHT
+              </h1>
+              <p class="text-[10px] text-[#3979B9] font-medium mt-1 leading-tight">
+                Understanding User Experience
+              </p>
+            </div>
+          </div>
+          <!-- Mobile Menu Toggle -->
+          <button id="mobileMenuBtn" class="md:hidden p-2 rounded-lg border border-slate-200 text-slate-600">
+            <i data-lucide="menu" class="w-5 h-5"></i>
+          </button>
+        </div>
+
+        <!-- Navigation Menu -->
+        <nav id="sidebarNav" class="hidden md:block p-3.5 space-y-1">
+          <!-- Rendered dynamically by JS -->
+        </nav>
+      </div>
+
+      <!-- Dataset Status Footer -->
+      <div class="hidden md:block p-4 m-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs" id="sidebarFileStatus">
+        <!-- Rendered dynamically by JS -->
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <!-- Top Header Bar -->
+      <header class="bg-white border-b border-slate-200 px-6 py-4 sticky top-0 z-10">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <div class="flex flex-wrap items-center gap-2.5">
+              <h2 id="pageTitle" class="text-lg font-bold text-[#142B49]">Overview</h2>
+              <span id="datasetStatusBadge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                <i data-lucide="alert-circle" class="w-3 h-3"></i> Menunggu Dataset
+              </span>
+            </div>
+            <p id="pageSubtitle" class="text-xs text-slate-500 mt-0.5">Ringkasan metrik & temuan utama pengalaman pengguna</p>
+          </div>
+
+          <!-- Global Filter & Reset -->
+          <div class="flex flex-wrap items-center gap-2.5">
+            <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5">
+              <i data-lucide="filter" class="w-3.5 h-3.5 text-[#3979B9]"></i>
+              <span class="text-xs font-medium text-slate-500">Platform:</span>
+              <select id="globalAppFilter" disabled class="text-xs font-bold text-[#142B49] bg-transparent focus:outline-none disabled:opacity-50">
+                <option value="ALL">Semua Aplikasi</option>
+              </select>
+            </div>
+
+            <button id="resetGlobalFilterBtn" class="hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#EAF2FA] text-[#142B49] hover:bg-[#dce9f7] transition-colors">
+              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5 text-[#3979B9]"></i>
+              Reset Filter
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Loading Indicator -->
+      <div id="loadingBanner" class="hidden bg-[#3979B9] text-white text-xs font-semibold px-6 py-2 text-center">
+        Sedang memproses dan memvalidasi struktur file...
+      </div>
+
+      <!-- Dynamic Main Content Container -->
+      <main id="mainContent" class="p-6 max-w-[1440px] w-full mx-auto flex-1">
+        <!-- Rendered dynamically by JS -->
+      </main>
+    </div>
+  </div>
+
+  <!-- Hidden File Inputs for Uploads -->
+  <input type="file" id="fileInput_analyzed" accept=".csv" class="hidden" />
+  <input type="file" id="fileInput_summary" accept=".csv" class="hidden" />
+  <input type="file" id="fileInput_cleaned" accept=".csv" class="hidden" />
+  <input type="file" id="fileInput_report" accept=".txt" class="hidden" />
+
+  <script>
+    // =========================================================================
+    // 1. CONSTANTS, DESIGN TOKENS & STATE
+    // =========================================================================
+    const COLORS = {
+      navy: '#142B49',
+      primaryBlue: '#3979B9',
+      lightBlue: '#EAF2FA',
+      positiveGreen: '#16A36A',
+      negativeRed: '#DC5555',
+      neutralOrange: '#E8AD42',
+      apps: {
+        Gojek: '#16A36A',
+        Grab: '#00B14F',
+        Maxim: '#E8AD42',
+        Lainnya: '#64748B'
+      }
+    };
+
+    const CORE_ASPECTS = ['Pengemudi', 'Aplikasi', 'Harga', 'Pelayanan', 'Pembayaran'];
+
+    const ASPECT_RECOMMENDATIONS = {
+      Pengemudi: {
+        focus: 'Standar Perilaku, Kepatuhan Rute & Etika Mitra Pengemudi',
+        actions: [
+          'Memperketat sistem evaluasi dan penalti untuk pembatalan sepihak oleh mitra pengemudi.',
+          'Menyediakan modul pelatihan berkala terkait etika komunikasi, keselamatan berkendara, dan kepatuhan titik jemput/antar.',
+          'Mengoptimalkan sistem deteksi anomali GPS untuk mencegah kecurangan rute atau permintaan tarif tambahan di luar aplikasi.'
+        ]
+      },
+      Aplikasi: {
+        focus: 'Stabilitas Sistem, Akurasi Peta/GPS & Performa Antarmuka',
+        actions: [
+          'Melakukan optimasi performa aplikasi (mengurangi crash, lag, dan konsumsi memori) pada perangkat spesifikasi menengah ke bawah.',
+          'Meningkatkan presisi pin lokasi penjemputan dan integrasi navigasi real-time untuk mengurangi miskomunikasi titik jemput.',
+          'Menyederhanakan alur pemesanan dan memperbaiki bug pada fitur chat/panggilan dalam aplikasi.'
+        ]
+      },
+      Harga: {
+        focus: 'Transparansi Tarif, Lonjakan Harga (Surge Pricing) & Skema Promo',
+        actions: [
+          'Menampilkan rincian komponen biaya (tarif dasar, biaya platform, biaya lonjakan) secara lebih transparan sebelum konfirmasi pesanan.',
+          'Mengevaluasi algoritma surge pricing pada jam sibuk agar kenaikan tarif tetap kompetitif dan wajar bagi pengguna.',
+          'Menyediakan program loyalitas atau paket langganan hemat yang lebih merata bagi pengguna reguler.'
+        ]
+      },
+      Pelayanan: {
+        focus: 'Responsivitas Customer Service & Penyelesaian Sengketa',
+        actions: [
+          'Mempercepat waktu respons (SLA) layanan pelanggan dengan integrasi eskalasi otomatis untuk kasus mendesak (barang tertinggal/keamanan).',
+          'Mengurangi jawaban template bot yang berulang dan mempermudah akses menuju agen layanan pelanggan manusia.',
+          'Meningkatkan transparansi pelacakan status tiket laporan keluhan pengguna.'
+        ]
+      },
+      Pembayaran: {
+        focus: 'Keandalan Transaksi Non-Tunai, Refund & Integrasi E-Wallet',
+        actions: [
+          'Mempercepat proses pengembalian dana (refund) otomatis apabila terjadi pembatalan pesanan atau kegagalan sistem.',
+          'Memperbaiki stabilitas gateway pembayaran dompet digital dan kartu untuk mencegah kasus saldo terpotong namun pesanan gagal.',
+          'Menyediakan opsi metode pembayaran cadangan otomatis jika metode utama mengalami gangguan.'
+        ]
+      }
+    };
+
+    const NAV_ITEMS = [
+      { id: 'overview', label: 'Overview', icon: 'layout-dashboard', desc: 'Ringkasan metrik & temuan utama pengalaman pengguna' },
+      { id: 'sentiment', label: 'Sentiment Analysis', icon: 'message-square-text', desc: 'Analisis persepsi positif, negatif, dan netral pengguna' },
+      { id: 'complaint', label: 'Complaint Analysis', icon: 'alert-triangle', desc: 'Identifikasi mendalam 5 aspek keluhan layanan' },
+      { id: 'decision', label: 'Decision Support', icon: 'target', desc: 'Penentuan prioritas perbaikan berbasis threshold 30%' },
+      { id: 'subjectivity', label: 'Subjectivity Analysis', icon: 'eye', desc: 'Perbandingan ulasan objektif berbasis fakta vs opini subjektif' },
+      { id: 'explorer', label: 'Data Explorer', icon: 'database', desc: 'Eksplorasi tabel ulasan lengkap dengan multi-filter & ekspor' },
+      { id: 'management', label: 'Data Management', icon: 'folder-cog', desc: 'Manajemen file preprocessing, validasi skema & metodologi' }
+    ];
+
+    // Application State
+    const appState = {
+      activePage: 'overview',
+      globalAppFilter: 'ALL',
+      files: {
+        report: { status: 'Missing', fileName: '', rawText: '', meta: null, error: null },
+        summary: { status: 'Missing', fileName: '', headers: [], rows: [], schema: null, meta: null, error: null },
+        analyzed: { status: 'Missing', fileName: '', headers: [], rows: [], schema: null, meta: null, error: null },
+        cleaned: { status: 'Missing', fileName: '', headers: [], rows: [], schema: null, meta: null, error: null }
+      },
+      normalizedData: [],
+      // Page-specific UI states
+      sentimentPage: { app: 'ALL', sentiment: 'ALL', search: '', sort: 'none', page: 1 },
+      complaintPage: { selectedAspect: 'Pengemudi' },
+      decisionPage: { selectedPlatform: 'ALL' },
+      explorerPage: {
+        sourceTab: 'analyzed',
+        app: 'ALL',
+        rating: 'ALL',
+        sentiment: 'ALL',
+        aspect: 'ALL',
+        subjectivity: 'ALL',
+        search: '',
+        sortField: 'id',
+        sortDir: 'asc',
+        page: 1
+      },
+      managementPage: { previewKey: 'analyzed' },
+      activeCharts: {}
+    };
+
+    // =========================================================================
+    // 2. DATA PARSING, AUTO-SCHEMA DETECTION & NORMALIZATION
+    // =========================================================================
+
+    function escapeHTML(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function parseCSV(text) {
+      if (!text || typeof text !== 'string') return { headers: [], rows: [] };
+      const cleanText = text.replace(/^\uFEFF/, '').trim();
+      if (!cleanText) return { headers: [], rows: [] };
+
+      const records = [];
+      let currentField = '';
+      let currentRow = [];
+      let inQuotes = false;
+
+      for (let i = 0; i < cleanText.length; i++) {
+        const char = cleanText[i];
+        const nextChar = cleanText[i + 1];
+
+        if (inQuotes) {
+          if (char === '"' && nextChar === '"') {
+            currentField += '"';
+            i++;
+          } else if (char === '"') {
+            inQuotes = false;
+          } else {
+            currentField += char;
+          }
+        } else {
+          if (char === '"') {
+            inQuotes = true;
+          } else if (char === ',') {
+            currentRow.push(currentField.trim());
+            currentField = '';
+          } else if (char === '\r' && nextChar === '\n') {
+            currentRow.push(currentField.trim());
+            if (currentRow.some(cell => cell !== '')) records.push(currentRow);
+            currentRow = [];
+            currentField = '';
+            i++;
+          } else if (char === '\n' || char === '\r') {
+            currentRow.push(currentField.trim());
+            if (currentRow.some(cell => cell !== '')) records.push(currentRow);
+            currentRow = [];
+            currentField = '';
+          } else {
+            currentField += char;
+          }
+        }
+      }
+
+      if (currentField !== '' || currentRow.length > 0) {
+        currentRow.push(currentField.trim());
+        if (currentRow.some(cell => cell !== '')) records.push(currentRow);
+      }
+
+      if (records.length === 0) return { headers: [], rows: [] };
+
+      const headers = records[0].map(h => h.trim());
+      const rows = records.slice(1).map((rowValues, idx) => {
+        const obj = { __rowIndex: idx + 1 };
+        headers.forEach((header, colIdx) => {
+          obj[header] = rowValues[colIdx] !== undefined ? rowValues[colIdx] : '';
+        });
+        return obj;
+      });
+
+      return { headers, rows };
+    }
+
+    function detectSchema(headers) {
+      const lowerMap = {};
+      headers.forEach(h => {
+        lowerMap[h.toLowerCase().trim()] = h;
+      });
+
+      const findCol = (candidates) => {
+        for (const c of candidates) {
+          if (lowerMap[c]) return lowerMap[c];
+        }
+        for (const h of headers) {
+          const lh = h.toLowerCase();
+          if (candidates.some(c => lh.includes(c))) return h;
+        }
+        return null;
+      };
+
+      return {
+        app: findCol(['app', 'application', 'platform', 'aplikasi', 'layanan', 'source']),
+        score: findCol(['score', 'rating', 'bintang', 'star', 'stars', 'nilai']),
+        review: findCol(['review', 'ulasan', 'content', 'text', 'komentar', 'review_text', 'clean_text', 'cleaned_review']),
+        translatedReview: findCol(['translated_review', 'translated', 'terjemahan', 'review_en']),
+        sentiment: findCol(['sentiment', 'sentimen', 'label_sentimen', 'sentiment_label', 'polarity_label']),
+        aspect: findCol(['complaint_aspect', 'aspect', 'aspek', 'aspek_keluhan', 'category', 'kategori', 'aspects']),
+        subjectivity: findCol(['subjectivity', 'subjektivitas', 'subjectivity_label', 'label_subjektivitas', 'is_subjective']),
+        annotator: findCol(['annotator', 'anotator', 'annotators', 'labeler'])
+      };
+    }
+
+    function normalizeApp(val) {
+      if (!val) return 'Lainnya';
+      const v = String(val).trim().toLowerCase();
+      if (v.includes('gojek')) return 'Gojek';
+      if (v.includes('grab')) return 'Grab';
+      if (v.includes('maxim')) return 'Maxim';
+      return String(val).trim();
+    }
+
+    function normalizeSentiment(val, score) {
+      if (val !== undefined && val !== null && String(val).trim() !== '') {
+        const v = String(val).trim().toLowerCase();
+        if (v.includes('pos') || v === '1' || v === 'positif') return 'Positive';
+        if (v.includes('neg') || v === '-1' || v === 'negatif') return 'Negative';
+        if (v.includes('neu') || v === '0' || v === 'netral') return 'Neutral';
+      }
+      const numScore = parseFloat(score);
+      if (!isNaN(numScore)) {
+        if (numScore >= 4) return 'Positive';
+        if (numScore <= 2) return 'Negative';
+        return 'Neutral';
+      }
+      return 'Neutral';
+    }
+
+    function normalizeSubjectivity(val) {
+      if (val === undefined || val === null || String(val).trim() === '') return 'Tidak Diketahui';
+      const v = String(val).trim().toLowerCase();
+      if (v.includes('obj') || v === 'objective' || v === 'objektif' || v === '0' || v === 'false') {
+        return 'Objective';
+      }
+      if (v.includes('subj') || v === 'subjective' || v === 'subjektif' || v === '1' || v === 'true') {
+        return 'Subjective';
+      }
+      const num = parseFloat(v);
+      if (!isNaN(num)) {
+        return num >= 0.5 ? 'Subjective' : 'Objective';
+      }
+      return String(val).trim();
+    }
+
+    function extractUniqueAspects(rawAspect) {
+      if (!rawAspect || String(rawAspect).trim() === '' || ['none', 'nan', 'null', '-', 'tidak ada'].includes(String(rawAspect).trim().toLowerCase())) {
+        return [];
+      }
+      const cleaned = String(rawAspect).replace(/[\[\]'"]/g, '');
+      const parts = cleaned.split(/[,;|/]+/).map(p => p.trim()).filter(Boolean);
+
+      const uniqueSet = new Set();
+      parts.forEach(part => {
+        const lower = part.toLowerCase();
+        if (lower.includes('pengemudi') || lower.includes('driver') || lower.includes('ojol') || lower.includes('kurir')) {
+          uniqueSet.add('Pengemudi');
+        } else if (lower.includes('aplikasi') || lower.includes('app') || lower.includes('sistem') || lower.includes('gps') || lower.includes('error') || lower.includes('bug')) {
+          uniqueSet.add('Aplikasi');
+        } else if (lower.includes('harga') || lower.includes('tarif') || lower.includes('biaya') || lower.includes('mahal') || lower.includes('promo') || lower.includes('price')) {
+          uniqueSet.add('Harga');
+        } else if (lower.includes('pelayanan') || lower.includes('layanan') || lower.includes('service') || lower.includes('cs') || lower.includes('customer')) {
+          uniqueSet.add('Pelayanan');
+        } else if (lower.includes('pembayaran') || lower.includes('bayar') || lower.includes('saldo') || lower.includes('gopay') || lower.includes('ovo') || lower.includes('refund') || lower.includes('payment')) {
+          uniqueSet.add('Pembayaran');
+        } else {
+          uniqueSet.add('Lainnya / Tidak Teridentifikasi');
+        }
+      });
+
+      return Array.from(uniqueSet);
+    }
+
+    function processAnalyzedDataset(rows, schema) {
+      return rows.map((row, index) => {
+        const app = normalizeApp(schema.app ? row[schema.app] : '');
+        const rawScore = schema.score ? parseFloat(row[schema.score]) : NaN;
+        const score = !isNaN(rawScore) ? Math.round(rawScore) : null;
+        const reviewText = (schema.review && row[schema.review]) || (schema.translatedReview && row[schema.translatedReview]) || '';
+        const translatedText = schema.translatedReview ? row[schema.translatedReview] : '';
+        const sentiment = normalizeSentiment(schema.sentiment ? row[schema.sentiment] : '', score);
+        const rawAspect = schema.aspect ? row[schema.aspect] : '';
+        const aspects = extractUniqueAspects(rawAspect);
+        const subjectivity = normalizeSubjectivity(schema.subjectivity ? row[schema.subjectivity] : '');
+        const annotator = schema.annotator ? row[schema.annotator] : '';
+
+        return {
+          id: index + 1,
+          app,
+          score,
+          review: reviewText,
+          translatedReview: translatedText,
+          sentiment,
+          rawAspect,
+          aspects,
+          subjectivity,
+          annotator,
+          raw: row
+        };
+      });
+    }
+
+    // =========================================================================
+    // 3. FILE UPLOAD HANDLERS
+    // =========================================================================
+
+    function triggerFileUpload(key) {
+      const el = document.getElementById(`fileInput_${key}`);
+      if (el) el.click();
+    }
+
+    ['analyzed', 'summary', 'cleaned', 'report'].forEach(key => {
+      document.getElementById(`fileInput_${key}`).addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        handleFileUpload(key, file);
+        e.target.value = '';
+      });
+    });
+
+    function handleFileUpload(fileKey, file) {
+      document.getElementById('loadingBanner').classList.remove('hidden');
+      const reader = new FileReader();
+
+      reader.onload = (event) => {
+        try {
+          const content = event.target.result;
+
+          if (fileKey === 'report') {
+            if (!content || !content.trim()) {
+              throw new Error('File preprocessing_report.txt kosong.');
+            }
+            const lines = content.trim().split('\n').filter(Boolean);
+            appState.files.report = {
+              status: 'Validated',
+              fileName: file.name,
+              rawText: content,
+              meta: { rows: lines.length },
+              error: null
+            };
+          } else {
+            const { headers, rows } = parseCSV(content);
+            if (headers.length === 0 || rows.length === 0) {
+              throw new Error('File CSV kosong atau format kolom tidak terbaca.');
+            }
+
+            const schema = detectSchema(headers);
+
+            if (fileKey === 'analyzed') {
+              if (!schema.review && !schema.translatedReview) {
+                throw new Error(`Kolom teks ulasan (review/ulasan) tidak ditemukan. Kolom tersedia: ${headers.join(', ')}`);
+              }
+              if (!schema.sentiment && !schema.score) {
+                throw new Error(`Kolom sentimen (sentiment) atau rating (score) tidak ditemukan. Kolom tersedia: ${headers.join(', ')}`);
+              }
+            }
+
+            appState.files[fileKey] = {
+              status: 'Validated',
+              fileName: file.name,
+              headers,
+              rows,
+              schema,
+              meta: { rows: rows.length, cols: headers.length },
+              error: null
+            };
+
+            if (fileKey === 'analyzed') {
+              appState.normalizedData = processAnalyzedDataset(rows, schema);
+              updateGlobalAppFilterOptions();
+            }
+          }
+
+          if (appState.activePage === 'management') {
+            appState.managementPage.previewKey = fileKey;
+          }
+        } catch (err) {
+          appState.files[fileKey] = {
+            ...appState.files[fileKey],
+            status: 'Invalid',
+            fileName: file.name,
+            error: err.message || 'Gagal memvalidasi struktur file.'
+          };
+          if (fileKey === 'analyzed') {
+            appState.normalizedData = [];
+          }
+        } finally {
+          document.getElementById('loadingBanner').classList.add('hidden');
+          renderApp();
+        }
+      };
+
+      reader.onerror = () => {
+        appState.files[fileKey] = {
+          ...appState.files[fileKey],
+          status: 'Invalid',
+          fileName: file.name,
+          error: 'Terjadi kesalahan sistem saat membaca file dari perangkat.'
+        };
+        document.getElementById('loadingBanner').classList.add('hidden');
+        renderApp();
+      };
+
+      reader.readAsText(file, 'UTF-8');
+    }
+
+    function updateGlobalAppFilterOptions() {
+      const select = document.getElementById('globalAppFilter');
+      const apps = Array.from(new Set(appState.normalizedData.map(d => d.app)));
+      select.innerHTML = `<option value="ALL">Semua Aplikasi</option>` +
+        apps.map(a => `<option value="${escapeHTML(a)}">${escapeHTML(a)}</option>`).join('');
+      select.value = appState.globalAppFilter;
+    }
+
+    // =========================================================================
+    // 4. CHART HELPERS
+    // =========================================================================
+
+    function destroyAllCharts() {
+      Object.values(appState.activeCharts).forEach(chart => {
+        if (chart && typeof chart.destroy === 'function') chart.destroy();
+      });
+      appState.activeCharts = {};
+    }
+
+    function createChart(canvasId, config) {
+      const ctx = document.getElementById(canvasId);
+      if (!ctx) return;
+      if (appState.activeCharts[canvasId]) {
+        appState.activeCharts[canvasId].destroy();
+      }
+      appState.activeCharts[canvasId] = new Chart(ctx, config);
+    }
+
+    // =========================================================================
+    // 5. UI HTML BUILDERS
+    // =========================================================================
+
+    function getScopedData() {
+      if (appState.globalAppFilter === 'ALL') return appState.normalizedData;
+      return appState.normalizedData.filter(d => d.app === appState.globalAppFilter);
+    }
+
+    function renderKPICard(title, value, subtitle, iconName, accentColor, badge = '') {
+      return `
+        <div class="bg-white rounded-xl border border-slate-200/90 shadow-xs p-5 flex flex-col justify-between transition-all hover:shadow-md">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">${escapeHTML(title)}</p>
+              <h3 class="text-2xl font-bold text-[#142B49] mt-1.5 tracking-tight">${escapeHTML(value)}</h3>
+            </div>
+            <div class="p-2.5 rounded-lg shrink-0" style="background-color: ${accentColor}15; color: ${accentColor};">
+              <i data-lucide="${iconName}" class="w-5 h-5"></i>
+            </div>
+          </div>
+          <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
+            <span class="text-slate-500 truncate">${escapeHTML(subtitle)}</span>
+            ${badge ? `<span class="px-2 py-0.5 rounded-full font-medium shrink-0" style="background-color: ${accentColor}15; color: ${accentColor};">${escapeHTML(badge)}</span>` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderSentimentBadge(sentiment) {
+      const map = {
+        Positive: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        Negative: 'bg-red-50 text-red-700 border-red-200',
+        Neutral: 'bg-amber-50 text-amber-700 border-amber-200'
+      };
+      const cls = map[sentiment] || 'bg-slate-100 text-slate-700 border-slate-200';
+      return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${cls}">${escapeHTML(sentiment)}</span>`;
+    }
+
+    function renderSubjectivityBadge(subj) {
+      const cls = subj === 'Subjective'
+        ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+        : subj === 'Objective'
+          ? 'bg-sky-50 text-sky-700 border-sky-200'
+          : 'bg-slate-100 text-slate-600 border-slate-200';
+      return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${cls}">${escapeHTML(subj)}</span>`;
+    }
+
+    // --- ONBOARDING VIEW (NO DUMMY DATA) ---
+    function renderOnboardingHTML() {
+      const configs = [
+        {
+          key: 'analyzed',
+          title: 'dataset_analyzed.csv',
+          role: 'Sumber Utama Analisis (Wajib)',
+          desc: 'Berisi ulasan dengan label sentimen, aspek keluhan, dan subjektivitas.',
+          required: true
+        },
+        {
+          key: 'summary',
+          title: 'summary_analysis.csv',
+          role: 'Validasi Ringkasan Statistik',
+          desc: 'Digunakan untuk memeriksa & membandingkan hasil agregasi analisis.',
+          required: false
+        },
+        {
+          key: 'cleaned',
+          title: 'dataset_cleaned.csv',
+          role: 'Eksplorasi Data Bersih',
+          desc: 'Dataset hasil pembersihan teks sebelum pelabelan analitik.',
+          required: false
+        },
+        {
+          key: 'report',
+          title: 'preprocessing_report.txt',
+          role: 'Laporan Kualitas & Preprocessing',
+          desc: 'Menampilkan metrik awal, jumlah data dibersihkan, dan rasio subjektivitas.',
+          required: false
+        }
+      ];
+
+      const cardsHTML = configs.map(cfg => {
+        const st = appState.files[cfg.key];
+        const isValid = st.status === 'Validated';
+        const isInvalid = st.status === 'Invalid';
+
+        const cardStyle = isValid
+          ? 'border-emerald-200 bg-emerald-50/30'
+          : isInvalid
+            ? 'border-red-200 bg-red-50/30'
+            : cfg.required
+              ? 'border-[#3979B9]/40 bg-[#EAF2FA]/25'
+              : 'border-slate-200 bg-slate-50/40';
+
+        return `
+          <div class="p-5 rounded-xl border transition-all ${cardStyle}">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="font-mono text-sm font-bold text-[#142B49]">${cfg.title}</span>
+                  ${cfg.required ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-[#142B49] text-white">Utama</span>` : ''}
+                </div>
+                <p class="text-xs font-medium text-[#3979B9] mt-0.5">${cfg.role}</p>
+              </div>
+              ${isValid ? `<span class="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-full"><i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> Validated</span>` : ''}
+              ${isInvalid ? `<span class="inline-flex items-center gap-1 text-xs font-semibold text-red-700 bg-red-100 px-2.5 py-1 rounded-full"><i data-lucide="x-circle" class="w-3.5 h-3.5"></i> Invalid</span>` : ''}
+            </div>
+            <p class="text-xs text-slate-600 mt-2.5 leading-relaxed">${cfg.desc}</p>
+            ${st.error ? `<div class="mt-2.5 p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">${escapeHTML(st.error)}</div>` : ''}
+            ${isValid && st.meta ? `<div class="mt-2.5 text-xs text-emerald-800 bg-emerald-100/60 px-3 py-1.5 rounded-lg">Berhasil dimuat: <strong>${st.meta.rows}</strong> baris${st.meta.cols ? `, ${st.meta.cols} kolom` : ''}.</div>` : ''}
+            <div class="mt-4">
+              <button onclick="triggerFileUpload('${cfg.key}')" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-[#142B49] hover:bg-slate-50 shadow-xs">
+                <i data-lucide="upload" class="w-3.5 h-3.5 text-[#3979B9]"></i>
+                <span>${isValid ? 'Ganti File' : `Pilih ${cfg.title}`}</span>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="max-w-5xl mx-auto py-4">
+          <div class="bg-white rounded-xl border border-slate-200 shadow-xs p-8 border-t-4 border-t-[#142B49]">
+            <div class="pb-6 border-b border-slate-100">
+              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#EAF2FA] text-[#3979B9] text-xs font-semibold mb-3">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                Lab Sains Data — Decision Support Dashboard
+              </div>
+              <h1 class="text-2xl font-bold text-[#142B49]">Unggah Dataset Hasil Preprocessing</h1>
+              <p class="text-slate-600 mt-1.5 text-sm max-w-2xl leading-relaxed">
+                Sistem ini tidak menggunakan data tiruan (dummy). Silakan unggah file hasil preprocessing dari Google Colab
+                untuk memulai analisis pengalaman pengguna <strong>Gojek</strong>, <strong>Grab</strong>, dan <strong>Maxim</strong> secara aktual.
+              </p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6">
+              ${cardsHTML}
+            </div>
+            <div class="mt-6 pt-5 border-t border-slate-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-slate-500">
+              <div class="flex items-center gap-2">
+                <i data-lucide="info" class="w-4 h-4 text-[#3979B9] shrink-0"></i>
+                <span>Deteksi kolom otomatis aktif untuk variasi <code>app/application</code>, <code>score</code>, <code>review</code>, <code>sentiment</code>, <code>complaint_aspect</code>, dan <code>subjectivity</code>.</span>
+              </div>
+              <button onclick="navigateTo('management')" class="text-[#3979B9] font-semibold hover:underline shrink-0">
+                Buka Halaman Data Management →
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- PAGE 1: OVERVIEW ---
+    function renderOverviewHTML(data) {
+      const total = data.length;
+      const negRows = data.filter(d => d.sentiment === 'Negative');
+      const posRows = data.filter(d => d.sentiment === 'Positive');
+      const neuRows = data.filter(d => d.sentiment === 'Neutral');
+      const negCount = negRows.length;
+      const negRate = total > 0 ? ((negCount / total) * 100).toFixed(1) : '0.0';
+
+      const validScores = data.filter(d => d.score !== null && !isNaN(d.score));
+      const avgRating = validScores.length > 0
+        ? (validScores.reduce((acc, cur) => acc + cur.score, 0) / validScores.length).toFixed(2)
+        : 'N/A';
+
+      const aspectCounts = {};
+      negRows.forEach(row => {
+        row.aspects.forEach(asp => {
+          if (CORE_ASPECTS.includes(asp)) aspectCounts[asp] = (aspectCounts[asp] || 0) + 1;
+        });
+      });
+      const sortedAspects = Object.entries(aspectCounts).sort((a, b) => b[1] - a[1]);
+      const topComplaint = sortedAspects.length > 0 ? sortedAspects[0][0] : 'Tidak Teridentifikasi';
+      const topComplaintCount = sortedAspects.length > 0 ? sortedAspects[0][1] : 0;
+
+      // App stats
+      const appMap = {};
+      data.forEach(row => {
+        if (!appMap[row.app]) appMap[row.app] = { app: row.app, count: 0, scoreSum: 0, scoreCount: 0 };
+        appMap[row.app].count++;
+        if (row.score !== null) {
+          appMap[row.app].scoreSum += row.score;
+          appMap[row.app].scoreCount++;
+        }
+      });
+      const appStats = Object.values(appMap).map(a => ({
+        app: a.app,
+        count: a.count,
+        avgRating: a.scoreCount > 0 ? Number((a.scoreSum / a.scoreCount).toFixed(2)) : 0
+      })).sort((a, b) => b.count - a.count);
+
+      // Automated Key Findings
+      const findings = [];
+      if (total > 0) {
+        const sentArr = [
+          { name: 'Positive', val: posRows.length },
+          { name: 'Negative', val: negRows.length },
+          { name: 'Neutral', val: neuRows.length }
+        ].sort((a, b) => b.val - a.val);
+        const domPct = ((sentArr[0].val / total) * 100).toFixed(1);
+        findings.push(`Mayoritas ulasan pengguna (${domPct}% atau ${sentArr[0].val.toLocaleString('id-ID')} dari ${total.toLocaleString('id-ID')} ulasan) menunjukkan sentimen ${sentArr[0].name}.`);
+
+        if (appStats.length > 0) {
+          findings.push(`Aplikasi dengan jumlah ulasan terbanyak pada cakupan ini adalah ${appStats[0].app} sebanyak ${appStats[0].count.toLocaleString('id-ID')} ulasan (${((appStats[0].count / total) * 100).toFixed(1)}%).`);
+          const bestRated = [...appStats].filter(a => a.avgRating > 0).sort((a, b) => b.avgRating - a.avgRating)[0];
+          if (bestRated) {
+            findings.push(`Rata-rata rating tertinggi dimiliki oleh ${bestRated.app} dengan skor ${bestRated.avgRating} / 5.00.`);
+          }
+        }
+        if (topComplaint !== 'Tidak Teridentifikasi') {
+          findings.push(`Aspek keluhan negatif yang paling dominan adalah ${topComplaint} dengan total ${topComplaintCount.toLocaleString('id-ID')} kemunculan keluhan.`);
+        }
+      }
+
+      // Queue Chart Rendering
+      setTimeout(() => {
+        createChart('overviewSentimentChart', {
+          type: 'doughnut',
+          data: {
+            labels: ['Positive', 'Negative', 'Neutral'],
+            datasets: [{
+              data: [posRows.length, negRows.length, neuRows.length],
+              backgroundColor: [COLORS.positiveGreen, COLORS.negativeRed, COLORS.neutralOrange],
+              borderWidth: 2
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '62%',
+            plugins: { legend: { position: 'bottom' } }
+          }
+        });
+
+        createChart('overviewAppCountChart', {
+          type: 'bar',
+          data: {
+            labels: appStats.map(a => a.app),
+            datasets: [{
+              label: 'Jumlah Ulasan',
+              data: appStats.map(a => a.count),
+              backgroundColor: appStats.map(a => COLORS.apps[a.app] || COLORS.primaryBlue),
+              borderRadius: 6,
+              maxBarThickness: 60
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: true } }
+          }
+        });
+
+        const starCounts = [1, 2, 3, 4, 5].map(s => data.filter(d => d.score === s).length);
+        createChart('overviewRatingDistChart', {
+          type: 'bar',
+          data: {
+            labels: ['1 Bintang', '2 Bintang', '3 Bintang', '4 Bintang', '5 Bintang'],
+            datasets: [{
+              label: 'Jumlah Ulasan',
+              data: starCounts,
+              backgroundColor: COLORS.primaryBlue,
+              borderRadius: 6,
+              maxBarThickness: 55
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: true } }
+          }
+        });
+
+        createChart('overviewAvgRatingChart', {
+          type: 'bar',
+          data: {
+            labels: appStats.map(a => a.app),
+            datasets: [{
+              label: 'Rata-Rata Rating',
+              data: appStats.map(a => a.avgRating),
+              backgroundColor: COLORS.navy,
+              borderRadius: 6,
+              maxBarThickness: 60
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: true, max: 5 } }
+          }
+        });
+      }, 0);
+
+      return `
+        <div class="space-y-6">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            ${renderKPICard('Total Reviews', total.toLocaleString('id-ID'), appState.globalAppFilter === 'ALL' ? 'Seluruh platform' : `Filter: ${appState.globalAppFilter}`, 'message-square-text', COLORS.primaryBlue)}
+            ${renderKPICard('Negative Reviews', negCount.toLocaleString('id-ID'), 'Ulasan bersentimen negatif', 'trending-down', COLORS.negativeRed)}
+            ${renderKPICard('Negative Review Rate', `${negRate}%`, 'Proporsi ulasan negatif', 'alert-triangle', COLORS.negativeRed, parseFloat(negRate) > 50 ? 'Tinggi' : 'Moderat')}
+            ${renderKPICard('Most Reported Complaint', topComplaint, `${topComplaintCount.toLocaleString('id-ID')} kemunculan negatif`, 'shield-alert', COLORS.neutralOrange)}
+            ${renderKPICard('Average Rating', `${avgRating} / 5`, 'Rata-rata skor bintang', 'award', COLORS.positiveGreen)}
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white rounded-xl border border-slate-200/90 shadow-xs p-6">
+              <h3 class="text-base font-bold text-[#142B49]">Distribusi Sentimen Pengguna</h3>
+              <p class="text-xs text-slate-500 mb-4">Proporsi ulasan Positive, Negative, dan Neutral</p>
+              <div class="h-72 relative"><canvas id="overviewSentimentChart"></canvas></div>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200/90 shadow-xs p-6">
+              <h3 class="text-base font-bold text-[#142B49]">Jumlah Ulasan per Aplikasi</h3>
+              <p class="text-xs text-slate-500 mb-4">Perbandingan volume data ulasan Gojek, Grab, dan Maxim</p>
+              <div class="h-72 relative"><canvas id="overviewAppCountChart"></canvas></div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white rounded-xl border border-slate-200/90 shadow-xs p-6">
+              <h3 class="text-base font-bold text-[#142B49]">Distribusi Rating (Bintang 1–5)</h3>
+              <p class="text-xs text-slate-500 mb-4">Sebaran skor penilaian yang diberikan pengguna</p>
+              <div class="h-72 relative"><canvas id="overviewRatingDistChart"></canvas></div>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200/90 shadow-xs p-6">
+              <h3 class="text-base font-bold text-[#142B49]">Perbandingan Rata-Rata Rating Aplikasi</h3>
+              <p class="text-xs text-slate-500 mb-4">Skor rata-rata bintang (skala 1.00 - 5.00) per platform</p>
+              <div class="h-72 relative"><canvas id="overviewAvgRatingChart"></canvas></div>
+            </div>
+          </div>
+
+          <div class="rounded-xl p-6 bg-gradient-to-r from-[#142B49] to-[#1e3d66] text-white shadow-sm">
+            <div class="flex items-center gap-2.5 mb-4">
+              <div class="p-2 rounded-lg bg-white/10"><i data-lucide="sparkles" class="w-5 h-5 text-sky-300"></i></div>
+              <div>
+                <h3 class="text-base font-bold">Key Findings — Ringkasan Otomatis Berbasis Data</h3>
+                <p class="text-xs text-slate-300">Kesimpulan analitik yang dihasilkan langsung dari dataset terunggah</p>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              ${findings.map((f, i) => `
+                <div class="p-3.5 rounded-lg bg-white/10 border border-white/10 text-sm leading-relaxed flex items-start gap-2.5">
+                  <span class="w-5 h-5 rounded-full bg-sky-400/20 text-sky-200 text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">${i + 1}</span>
+                  <span>${escapeHTML(f)}</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- PAGE 2: SENTIMENT ANALYSIS ---
+    function renderSentimentHTML(data) {
+      const st = appState.sentimentPage;
+      const pos = data.filter(d => d.sentiment === 'Positive').length;
+      const neg = data.filter(d => d.sentiment === 'Negative').length;
+      const neu = data.filter(d => d.sentiment === 'Neutral').length;
+
+      const apps = Array.from(new Set(data.map(d => d.app)));
+      const appStats = apps.map(a => {
+        const rows = data.filter(d => d.app === a);
+        const tot = rows.length || 1;
+        const p = rows.filter(d => d.sentiment === 'Positive').length;
+        const n = rows.filter(d => d.sentiment === 'Negative').length;
+        const u = rows.filter(d => d.sentiment === 'Neutral').length;
+        return { app: a, pos: p, neg: n, neu: u, negPct: Number(((n / tot) * 100).toFixed(1)) };
+      });
+
+      // Filter table
+      let filtered = data;
+      if (st.app !== 'ALL') filtered = filtered.filter(d => d.app === st.app);
+      if (st.sentiment !== 'ALL') filtered = filtered.filter(d => d.sentiment === st.sentiment);
+      if (st.search.trim() !== '') {
+        const q = st.search.toLowerCase();
+        filtered = filtered.filter(d => d.review.toLowerCase().includes(q));
+      }
+      if (st.sort !== 'none') {
+        filtered = [...filtered].sort((a, b) => {
+          const sa = a.score ?? 0;
+          const sb = b.score ?? 0;
+          return st.sort === 'asc' ? sa - sb : sb - sa;
+        });
+      }
+
+      const pageSize = 10;
+      const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+      if (st.page > totalPages) st.page = totalPages;
+      const paginated = filtered.slice((st.page - 1) * pageSize, st.page * pageSize);
+
+      setTimeout(() => {
+        createChart('sentimentDonutChart', {
+          type: 'doughnut',
+          data: {
+            labels: ['Positive', 'Negative', 'Neutral'],
+            datasets: [{
+              data: [pos, neg, neu],
+              backgroundColor: [COLORS.positiveGreen, COLORS.negativeRed, COLORS.neutralOrange]
+            }]
+          },
+          options: { responsive: true, maintainAspectRatio: false, cutout: '60%', plugins: { legend: { position: 'bottom' } } }
+        });
+
+        createChart('sentimentStackedChart', {
+          type: 'bar',
+          data: {
+            labels: appStats.map(a => a.app),
+            datasets: [
+              { label: 'Positive', data: appStats.map(a => a.pos), backgroundColor: COLORS.positiveGreen },
+              { label: 'Neutral', data: appStats.map(a => a.neu), backgroundColor: COLORS.neutralOrange },
+              { label: 'Negative', data: appStats.map(a => a.neg), backgroundColor: COLORS.negativeRed }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } }
+          }
+        });
+
+        createChart('sentimentNegPctChart', {
+          type: 'bar',
+          data: {
+            labels: appStats.map(a => a.app),
+            datasets: [{
+              label: 'Persentase Negatif (%)',
+              data: appStats.map(a => a.negPct),
+              backgroundColor: COLORS.negativeRed,
+              borderRadius: 6,
+              maxBarThickness: 50
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: true, max: 100 } }
+          }
+        });
+      }, 0);
+
+      const totSafe = data.length || 1;
+      return `
+        <div class="space-y-6">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            ${renderKPICard('Sentimen Positive', pos.toLocaleString('id-ID'), `${((pos / totSafe) * 100).toFixed(1)}% dari total ulasan`, 'smile', COLORS.positiveGreen, `${((pos / totSafe) * 100).toFixed(1)}%`)}
+            ${renderKPICard('Sentimen Negative', neg.toLocaleString('id-ID'), `${((neg / totSafe) * 100).toFixed(1)}% dari total ulasan`, 'frown', COLORS.negativeRed, `${((neg / totSafe) * 100).toFixed(1)}%`)}
+            ${renderKPICard('Sentimen Neutral', neu.toLocaleString('id-ID'), `${((neu / totSafe) * 100).toFixed(1)}% dari total ulasan`, 'meh', COLORS.neutralOrange, `${((neu / totSafe) * 100).toFixed(1)}%`)}
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="bg-white rounded-xl border border-slate-200/90 shadow-xs p-6">
+              <h3 class="text-base font-bold text-[#142B49]">Distribusi Keseluruhan</h3>
+              <p class="text-xs text-slate-500 mb-3">Proporsi sentimen total</p>
+              <div class="h-64 relative"><canvas id="sentimentDonutChart"></canvas></div>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200/90 shadow-xs p-6">
+              <h3 class="text-base font-bold text-[#142B49]">Sentimen per Aplikasi</h3>
+              <p class="text-xs text-slate-500 mb-3">Komposisi jumlah ulasan per platform</p>
+              <div class="h-64 relative"><canvas id="sentimentStackedChart"></canvas></div>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200/90 shadow-xs p-6">
+              <h3 class="text-base font-bold text-[#142B49]">Persentase Sentimen Negatif</h3>
+              <p class="text-xs text-slate-500 mb-3">Rasio negatif proporsional tiap aplikasi</p>
+              <div class="h-64 relative"><canvas id="sentimentNegPctChart"></canvas></div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-xl border border-slate-200/90 shadow-xs p-6">
+            <div class="mb-4">
+              <h3 class="text-base font-bold text-[#142B49]">Eksplorasi Ulasan Berdasarkan Sentimen</h3>
+              <p class="text-xs text-slate-500">Menampilkan ${filtered.length.toLocaleString('id-ID')} ulasan yang sesuai filter</p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+              <input type="text" value="${escapeHTML(st.search)}" oninput="updateSentimentFilter('search', this.value)" placeholder="Cari kata dalam ulasan..." class="px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-[#3979B9]" />
+              <select onchange="updateSentimentFilter('app', this.value)" class="px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white">
+                <option value="ALL" ${st.app === 'ALL' ? 'selected' : ''}>Semua Aplikasi</option>
+                ${apps.map(a => `<option value="${escapeHTML(a)}" ${st.app === a ? 'selected' : ''}>${escapeHTML(a)}</option>`).join('')}
+              </select>
+              <select onchange="updateSentimentFilter('sentiment', this.value)" class="px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white">
+                <option value="ALL" ${st.sentiment === 'ALL' ? 'selected' : ''}>Semua Sentimen</option>
+                <option value="Positive" ${st.sentiment === 'Positive' ? 'selected' : ''}>Positive</option>
+                <option value="Negative" ${st.sentiment === 'Negative' ? 'selected' : ''}>Negative</option>
+                <option value="Neutral" ${st.sentiment === 'Neutral' ? 'selected' : ''}>Neutral</option>
+              </select>
+              <button onclick="cycleSentimentSort()" class="inline-flex items-center justify-center gap-2 px-3 py-2 text-sm font-medium border border-slate-200 rounded-lg hover:bg-slate-50 text-[#142B49]">
+                <i data-lucide="arrow-up-down" class="w-4 h-4 text-[#3979B9]"></i>
+                <span>Rating: ${st.sort === 'none' ? 'Default' : st.sort === 'desc' ? 'Tertinggi' : 'Terendah'}</span>
+              </button>
+            </div>
+
+            <div class="overflow-x-auto border border-slate-200 rounded-lg">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
+                    <th class="py-3 px-4">Aplikasi</th>
+                    <th class="py-3 px-4">Rating</th>
+                    <th class="py-3 px-4 w-2/5">Isi Ulasan</th>
+                    <th class="py-3 px-4">Sentimen</th>
+                    <th class="py-3 px-4">Aspek Keluhan</th>
+                    <th class="py-3 px-4">Subjektivitas</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-sm">
+                  ${paginated.length === 0 ? `<tr><td colspan="6" class="py-8 text-center text-slate-500">Tidak ada ulasan yang cocok.</td></tr>` :
+                    paginated.map(r => `
+                      <tr class="hover:bg-slate-50/80">
+                        <td class="py-3 px-4 font-semibold text-[#142B49] whitespace-nowrap">${escapeHTML(r.app)}</td>
+                        <td class="py-3 px-4 whitespace-nowrap">${r.score !== null ? `<span class="font-semibold text-amber-600">★ ${r.score}</span>` : '-'}</td>
+                        <td class="py-3 px-4 text-slate-700 leading-relaxed">${escapeHTML(r.review || '-')}</td>
+                        <td class="py-3 px-4 whitespace-nowrap">${renderSentimentBadge(r.sentiment)}</td>
+                        <td class="py-3 px-4">
+                          ${r.aspects.length > 0 ? `<div class="flex flex-wrap gap-1">${r.aspects.map(a => `<span class="px-2 py-0.5 text-xs rounded bg-[#EAF2FA] text-[#142B49] font-medium">${escapeHTML(a)}</span>`).join('')}</div>` : '<span class="text-xs text-slate-400">-</span>'}
+                        </td>
+                        <td class="py-3 px-4 whitespace-nowrap">${renderSubjectivityBadge(r.subjectivity)}</td>
+                      </tr>
+                    `).join('')
+                  }
+                </tbody>
+              </table>
+            </div>
+
+            <div class="mt-4 flex items-center justify-between text-xs text-slate-600">
+              <span>Halaman <strong>${st.page}</strong> dari <strong>${totalPages}</strong> (${filtered.length.toLocaleString('id-ID')} baris)</span>
+              <div class="flex items-center gap-2">
+                <button ${st.page <= 1 ? 'disabled' : ''} onclick="changeSentimentPage(-1)" class="px-2.5 py-1.5 rounded border border-slate-200 disabled:opacity-40 hover:bg-slate-50">Prev</button>
+                <button ${st.page >= totalPages ? 'disabled' : ''} onclick="changeSentimentPage(1)" class="px-2.5 py-1.5 rounded border border-slate-200 disabled:opacity-40 hover:bg-slate-50">Next</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- PAGE 3: COMPLAINT ANALYSIS ---
+    function renderComplaintHTML(data) {
+      const negReviews = data.filter(d => d.sentiment === 'Negative');
+      const coreCounts = { Pengemudi: 0, Aplikasi: 0, Harga: 0, Pelayanan: 0, Pembayaran: 0 };
+      let otherCount = 0;
+      let totalCoreOccurrences = 0;
+
+      negReviews.forEach(row => {
+        row.aspects.forEach(asp => {
+          if (CORE_ASPECTS.includes(asp)) {
+            coreCounts[asp]++;
+            totalCoreOccurrences++;
+          } else {
+            otherCount++;
+          }
+        });
+      });
+
+      const ranking = CORE_ASPECTS.map(asp => {
+        const count = coreCounts[asp];
+        const percentage = totalCoreOccurrences > 0 ? Number(((count / totalCoreOccurrences) * 100).toFixed(1)) : 0;
+        return { aspect: asp, count, percentage };
+      }).sort((a, b) => b.count - a.count);
+
+      const top1 = ranking[0] || { aspect: '-', count: 0, percentage: 0 };
+      const top2 = ranking[1] || { aspect: '-', count: 0, percentage: 0 };
+
+      const selectedAspect = appState.complaintPage.selectedAspect;
+      const relatedReviews = data.filter(d => d.aspects.includes(selectedAspect));
+      const negRelated = relatedReviews.filter(d => d.sentiment === 'Negative');
+      const appCounts = {};
+      negRelated.forEach(r => { appCounts[r.app] = (appCounts[r.app] || 0) + 1; });
+      const topAppEntry = Object.entries(appCounts).sort((a, b) => b[1] - a[1])[0];
+
+      const apps = ['Gojek', 'Grab', 'Maxim'].filter(a => data.some(d => d.app === a));
+
+      setTimeout(() => {
+        createChart('complaintHorizontalChart', {
+          type: 'bar',
+          data: {
+            labels: ranking.map(r => r.aspect),
+            datasets: [{
+              label: 'Jumlah Keluhan Negatif',
+              data: ranking.map(r => r.count),
+              backgroundColor: COLORS.primaryBlue,
+              borderRadius: 6,
+              barThickness: 24
+            }]
+          },
+          options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { x: { beginAtZero: true } }
+          }
+        });
+
+        createChart('complaintDonutChart', {
+          type: 'doughnut',
+          data: {
+            labels: ranking.map(r => `${r.aspect} (${r.percentage}%)`),
+            datasets: [{
+              data: ranking.map(r => r.percentage),
+              backgroundColor: ['#142B49', '#3979B9', '#DC5555', '#E8AD42', '#16A36A']
+            }]
+          },
+          options: { responsive: true, maintainAspectRatio: false, cutout: '58%', plugins: { legend: { position: 'bottom' } } }
+        });
+
+        createChart('complaintGroupedAppChart', {
+          type: 'bar',
+          data: {
+            labels: CORE_ASPECTS,
+            datasets: apps.map(appName => ({
+              label: appName,
+              data: CORE_ASPECTS.map(asp => negReviews.filter(d => d.app === appName && d.aspects.includes(asp)).length),
+              backgroundColor: COLORS.apps[appName] || COLORS.primaryBlue,
+              borderRadius: 4
+            }))
+          },
+          options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+        });
+
+        createChart('aspectDetailRatingChart', {
+          type: 'bar',
+          data: {
+            labels: ['1★', '2★', '3★', '4★', '5★'],
+            datasets: [{
+              label: 'Jumlah',
+              data: [1, 2, 3, 4, 5].map(s => relatedReviews.filter(d => d.score === s).length),
+              backgroundColor: COLORS.navy,
+              borderRadius: 4
+            }]
+          },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+        });
+      }, 0);
+
+      return `
+        <div class="space-y-6">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            ${renderKPICard('Total Kemunculan Keluhan', totalCoreOccurrences.toLocaleString('id-ID'), `Dari ${negReviews.length.toLocaleString('id-ID')} ulasan negatif`, 'alert-triangle', COLORS.negativeRed)}
+            ${renderKPICard('Most Reported Aspect', top1.aspect, `${top1.count.toLocaleString('id-ID')} kemunculan keluhan`, 'shield-alert', COLORS.navy)}
+            ${renderKPICard('Highest Complaint Share', `${top1.percentage}%`, `Kontribusi aspek ${top1.aspect}`, 'target', COLORS.primaryBlue)}
+            ${renderKPICard('Second Highest Aspect', top2.aspect, `${top2.percentage}% (${top2.count} keluhan)`, 'layers', COLORS.neutralOrange)}
+          </div>
+
+          ${otherCount > 0 ? `
+            <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex items-center gap-2 text-xs text-amber-900">
+              <i data-lucide="info" class="w-4 h-4 text-amber-600 shrink-0"></i>
+              <span><strong>Catatan Metodologi:</strong> Terdapat <strong>${otherCount.toLocaleString('id-ID')}</strong> kemunculan kategori <em>Lainnya / Tidak Teridentifikasi</em> pada ulasan negatif yang dipisahkan dari 5 aspek layanan inti.</span>
+            </div>
+          ` : ''}
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white rounded-xl border border-slate-200/90 shadow-xs p-6">
+              <h3 class="text-base font-bold text-[#142B49]">Jumlah Keluhan Negatif per Aspek</h3>
+              <p class="text-xs text-slate-500 mb-3">Frekuensi kemunculan 5 aspek utama pada ulasan negatif</p>
+              <div class="h-72 relative"><canvas id="complaintHorizontalChart"></canvas></div>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200/90 shadow-xs p-6">
+              <h3 class="text-base font-bold text-[#142B49]">Proporsi Persentase Keluhan per Aspek</h3>
+              <p class="text-xs text-slate-500 mb-3">Distribusi persentase dari total kemunculan aspek negatif</p>
+              <div class="h-72 relative"><canvas id="complaintDonutChart"></canvas></div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="bg-white rounded-xl border border-slate-200/90 shadow-xs p-6 lg:col-span-2">
+              <h3 class="text-base font-bold text-[#142B49]">Perbandingan Keluhan Antar Platform</h3>
+              <p class="text-xs text-slate-500 mb-3">Distribusi keluhan negatif Gojek, Grab, dan Maxim pada 5 aspek layanan</p>
+              <div class="h-72 relative"><canvas id="complaintGroupedAppChart"></canvas></div>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200/90 shadow-xs p-6">
+              <h3 class="text-base font-bold text-[#142B49]">Ranking Aspek Keluhan</h3>
+              <p class="text-xs text-slate-500 mb-3">Klik baris untuk inspeksi detail</p>
+              <div class="overflow-hidden border border-slate-200 rounded-lg">
+                <table class="w-full text-left text-sm">
+                  <thead class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
+                    <tr>
+                      <th class="py-2.5 px-3">#</th>
+                      <th class="py-2.5 px-3">Aspek</th>
+                      <th class="py-2.5 px-3 text-right">Jumlah</th>
+                      <th class="py-2.5 px-3 text-right">%</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${ranking.map((item, idx) => `
+                      <tr onclick="selectComplaintAspect('${item.aspect}')" class="cursor-pointer transition-colors ${selectedAspect === item.aspect ? 'bg-[#EAF2FA] font-semibold text-[#142B49]' : 'hover:bg-slate-50'}">
+                        <td class="py-3 px-3 text-slate-500">${idx + 1}</td>
+                        <td class="py-3 px-3">${item.aspect}</td>
+                        <td class="py-3 px-3 text-right">${item.count.toLocaleString('id-ID')}</td>
+                        <td class="py-3 px-3 text-right font-semibold text-[#3979B9]">${item.percentage}%</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-xl border border-slate-200/90 shadow-xs p-6 border-t-4 border-t-[#3979B9]">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+              <div>
+                <span class="text-xs font-bold uppercase tracking-wider text-[#3979B9]">Detail Aspect Inspection</span>
+                <h3 class="text-lg font-bold text-[#142B49] mt-0.5">Analisis Mendalam Aspek: ${escapeHTML(selectedAspect)}</h3>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                ${CORE_ASPECTS.map(asp => `
+                  <button onclick="selectComplaintAspect('${asp}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${selectedAspect === asp ? 'bg-[#142B49] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">${asp}</button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-5">
+              <div class="space-y-4">
+                <div class="grid grid-cols-2 gap-3">
+                  <div class="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
+                    <p class="text-xs text-slate-500">Total Ulasan Terkait</p>
+                    <p class="text-xl font-bold text-[#142B49] mt-1">${relatedReviews.length.toLocaleString('id-ID')}</p>
+                  </div>
+                  <div class="p-3.5 rounded-lg bg-red-50/70 border border-red-200">
+                    <p class="text-xs text-red-700">Keluhan Negatif</p>
+                    <p class="text-xl font-bold text-red-700 mt-1">${negRelated.length.toLocaleString('id-ID')}</p>
+                  </div>
+                </div>
+                <div class="p-3.5 rounded-lg bg-[#EAF2FA]/60 border border-[#3979B9]/20 text-xs">
+                  <span class="text-slate-600 block">Aplikasi Keluhan Terbanyak pada Aspek Ini:</span>
+                  <span class="text-sm font-bold text-[#142B49] mt-0.5 block">${topAppEntry ? `${escapeHTML(topAppEntry[0])} (${topAppEntry[1]} keluhan)` : 'Tidak ada data'}</span>
+                </div>
+                <div>
+                  <p class="text-xs font-semibold text-slate-600 mb-2">Distribusi Rating Aspek ${escapeHTML(selectedAspect)}</p>
+                  <div class="h-40 relative"><canvas id="aspectDetailRatingChart"></canvas></div>
+                </div>
+              </div>
+
+              <div class="lg:col-span-2">
+                <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">Contoh Ulasan Pengguna Terkait Keluhan ${escapeHTML(selectedAspect)}</p>
+                ${negRelated.length === 0 ? `<div class="p-6 rounded-lg bg-slate-50 text-center text-sm text-slate-500">Tidak ada contoh ulasan negatif untuk aspek ini.</div>` :
+                  `<div class="space-y-3">
+                    ${negRelated.slice(0, 4).map(rev => `
+                      <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+                        <div class="flex items-center justify-between gap-2 mb-1.5">
+                          <div class="flex items-center gap-2">
+                            <span class="px-2 py-0.5 rounded text-xs font-bold bg-[#142B49] text-white">${escapeHTML(rev.app)}</span>
+                            ${rev.score !== null ? `<span class="text-xs font-semibold text-amber-600">★ ${rev.score}</span>` : ''}
+                          </div>
+                          ${renderSentimentBadge(rev.sentiment)}
+                        </div>
+                        <p class="text-sm text-slate-700 leading-relaxed">"${escapeHTML(rev.review)}"</p>
+                      </div>
+                    `).join('')}
+                  </div>`
+                }
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- PAGE 4: DECISION SUPPORT ---
+    function renderDecisionHTML(allData) {
+      const selPlatform = appState.decisionPage.selectedPlatform;
+      const scoped = selPlatform === 'ALL' ? allData : allData.filter(d => d.app === selPlatform);
+      const negReviews = scoped.filter(d => d.sentiment === 'Negative');
+
+      const counts = { Pengemudi: 0, Aplikasi: 0, Harga: 0, Pelayanan: 0, Pembayaran: 0 };
+      let totalCoreOccurrences = 0;
+      negReviews.forEach(row => {
+        row.aspects.forEach(asp => {
+          if (CORE_ASPECTS.includes(asp)) {
+            counts[asp]++;
+            totalCoreOccurrences++;
+          }
+        });
+      });
+
+      const ranked = CORE_ASPECTS.map(asp => {
+        const count = counts[asp];
+        const pct = totalCoreOccurrences > 0 ? Number(((count / totalCoreOccurrences) * 100).toFixed(1)) : 0;
+        return { aspect: asp, count, percentage: pct };
+      }).sort((a, b) => b.percentage - a.percentage);
+
+      const top1 = ranked[0] || { aspect: 'N/A', percentage: 0, count: 0 };
+      const top2 = ranked[1] || { aspect: 'N/A', percentage: 0, count: 0 };
+      const gap = Number((top1.percentage - top2.percentage).toFixed(1));
+      const meetsThreshold = top1.percentage >= 30.0;
+
+      const availablePlatforms = ['ALL', ...['Gojek', 'Grab', 'Maxim'].filter(a => allData.some(d => d.app === a))];
+      const evidenceTop1 = negReviews.filter(r => r.aspects.includes(top1.aspect) && r.review).slice(0, 2).map(r => r.review);
+      const recTop1 = ASPECT_RECOMMENDATIONS[top1.aspect];
+
+      setTimeout(() => {
+        createChart('decisionThresholdChart', {
+          type: 'bar',
+          data: {
+            labels: ranked.map(r => r.aspect),
+            datasets: [{
+              label: 'Persentase Keluhan Negatif (%)',
+              data: ranked.map(r => r.percentage),
+              backgroundColor: ranked.map((_, idx) => (meetsThreshold ? idx === 0 : idx < 2) ? COLORS.navy : COLORS.primaryBlue),
+              borderRadius: 6,
+              barThickness: 28
+            }]
+          },
+          options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              annotation: {
+                annotations: {
+                  thresholdLine: {
+                    type: 'line',
+                    xMin: 30,
+                    xMax: 30,
+                    borderColor: COLORS.negativeRed,
+                    borderWidth: 2,
+                    borderDash: [6, 6],
+                    label: {
+                      display: true,
+                      content: 'Threshold 30%',
+                      position: 'start',
+                      backgroundColor: COLORS.negativeRed,
+                      color: '#fff',
+                      font: { size: 11, weight: 'bold' }
+                    }
+                  }
+                }
+              }
+            },
+            scales: {
+              x: { beginAtZero: true, max: Math.max(45, Math.ceil(top1.percentage + 10)) }
+            }
+          }
+        });
+      }, 0);
+
+      let recPanelHTML = '';
+      if (totalCoreOccurrences === 0) {
+        recPanelHTML = `<p class="text-sm text-slate-500">Data keluhan negatif tidak mencukupi untuk menghasilkan rekomendasi pada pilihan ini.</p>`;
+      } else if (meetsThreshold) {
+        recPanelHTML = `
+          <div class="space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-[#142B49] text-white mb-2">
+                  KONDISI A TERPENUHI — PRIORITAS TUNGGAL (≥ 30%)
+                </span>
+                <h3 class="text-xl font-extrabold text-[#142B49] uppercase tracking-tight">
+                  PRIORITAS UTAMA: ${escapeHTML(top1.aspect)}
+                </h3>
+              </div>
+              <div class="text-right">
+                <span class="text-3xl font-extrabold text-[#DC5555]">${top1.percentage}%</span>
+                <span class="block text-xs text-slate-500">Kontribusi Keluhan Negatif</span>
+              </div>
+            </div>
+            <p class="text-sm text-slate-700 leading-relaxed bg-[#F6F8FB] p-4 rounded-xl border border-slate-200/80">
+              Pada cakupan <strong>${selPlatform === 'ALL' ? 'seluruh aplikasi' : escapeHTML(selPlatform)}</strong>, aspek <strong>${escapeHTML(top1.aspect)}</strong> menyumbang <strong>${top1.percentage}%</strong> (${top1.count.toLocaleString('id-ID')} dari ${totalCoreOccurrences.toLocaleString('id-ID')} kemunculan aspek keluhan negatif). Angka ini melewati ambang batas keputusan <strong>30%</strong> dan memiliki selisih sebesar <strong>${gap}%</strong> di atas aspek kedua (${escapeHTML(top2.aspect)} sebesar ${top2.percentage}%), sehingga aspek <strong>${escapeHTML(top1.aspect)}</strong> direkomendasikan sebagai prioritas utama perbaikan layanan.
+            </p>
+            ${recTop1 ? `
+              <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-2">
+                <div>
+                  <h4 class="text-sm font-bold text-[#142B49] mb-2">Rekomendasi Perbaikan Strategis (${escapeHTML(recTop1.focus)})</h4>
+                  <ul class="space-y-2.5 text-sm text-slate-700">
+                    ${recTop1.actions.map(act => `<li class="flex items-start gap-2.5"><i data-lucide="check-circle-2" class="w-4 h-4 text-[#16A36A] shrink-0 mt-1"></i><span>${escapeHTML(act)}</span></li>`).join('')}
+                  </ul>
+                </div>
+                <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+                  <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">Bukti Empiris dari Ulasan Pengguna (${escapeHTML(top1.aspect)})</h4>
+                  <div class="space-y-2">
+                    ${evidenceTop1.map(snip => `<p class="text-xs text-slate-600 italic bg-white p-3 rounded-lg border border-slate-100">"${escapeHTML(snip)}"</p>`).join('')}
+                  </div>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      } else {
+        recPanelHTML = `
+          <div class="space-y-5">
+            <div>
+              <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-[#E8AD42] text-[#142B49] mb-2">
+                KONDISI B TERPENUHI — DUA ASPEK PRIORITAS (&lt; 30%)
+              </span>
+              <h3 class="text-xl font-extrabold text-[#142B49] uppercase tracking-tight">
+                PRIORITAS UTAMA: ${escapeHTML(top1.aspect)} & ${escapeHTML(top2.aspect)}
+              </h3>
+            </div>
+            <p class="text-sm text-slate-700 leading-relaxed bg-[#F6F8FB] p-4 rounded-xl border border-slate-200/80">
+              Pada cakupan <strong>${selPlatform === 'ALL' ? 'seluruh aplikasi' : escapeHTML(selPlatform)}</strong>, tidak ada aspek tunggal yang mencapai ambang batas <strong>30%</strong>. Aspek tertinggi adalah <strong>${escapeHTML(top1.aspect)} (${top1.percentage}%)</strong> diikuti oleh <strong>${escapeHTML(top2.aspect)} (${top2.percentage}%)</strong> dengan selisih <strong>${gap}%</strong>. Sesuai aturan keputusan, kedua aspek tersebut ditetapkan sebagai fokus perbaikan paralel.
+            </p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+              ${[top1, top2].map((item, idx) => {
+                const rec = ASPECT_RECOMMENDATIONS[item.aspect];
+                return `
+                  <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/50">
+                    <div class="flex items-center justify-between mb-2">
+                      <span class="font-bold text-[#142B49]">Prioritas #${idx + 1}: ${escapeHTML(item.aspect)}</span>
+                      <span class="text-sm font-bold text-[#3979B9]">${item.percentage}%</span>
+                    </div>
+                    ${rec ? `<ul class="space-y-2 text-xs text-slate-700 mt-3">${rec.actions.map(a => `<li class="flex items-start gap-2"><i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-[#16A36A] shrink-0 mt-0.5"></i><span>${escapeHTML(a)}</span></li>`).join('')}</ul>` : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="space-y-6">
+          <div class="bg-white rounded-xl border border-slate-200/90 shadow-xs p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <div class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#3979B9] mb-1">
+                <i data-lucide="target" class="w-4 h-4"></i> Decision Rule Engine (Threshold 30%)
+              </div>
+              <h2 class="text-xl font-bold text-[#142B49]">Service Improvement Priority</h2>
+              <p class="text-sm text-slate-500 mt-0.5">Identify which service aspect requires the most attention based on negative user feedback.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 bg-slate-100 p-1.5 rounded-xl">
+              ${availablePlatforms.map(plat => `
+                <button onclick="selectDecisionPlatform('${plat}')" class="px-4 py-2 rounded-lg text-xs font-bold transition-all ${selPlatform === plat ? 'bg-[#142B49] text-white shadow-xs' : 'text-slate-600 hover:text-[#142B49]'}">
+                  ${plat === 'ALL' ? 'Seluruh Aplikasi' : escapeHTML(plat)}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            ${renderKPICard('Top Complaint Aspect', top1.aspect, `${top1.count} kemunculan negatif`, 'shield-alert', COLORS.negativeRed)}
+            ${renderKPICard('Top Complaint %', `${top1.percentage}%`, `Denominator: ${totalCoreOccurrences} aspek`, 'target', COLORS.navy)}
+            ${renderKPICard('Second Complaint', top2.aspect, `${top2.percentage}% (${top2.count} keluhan)`, 'layers', COLORS.primaryBlue)}
+            ${renderKPICard('Percentage Gap', `${gap}%`, 'Selisih peringkat 1 & 2', 'trending-up', COLORS.neutralOrange)}
+            ${renderKPICard('Threshold Status (≥30%)', meetsThreshold ? 'Terlampaui (Kondisi A)' : 'Di Bawah 30% (Kondisi B)', meetsThreshold ? '1 Prioritas Utama' : '2 Prioritas Utama', 'check-circle-2', meetsThreshold ? COLORS.positiveGreen : COLORS.neutralOrange)}
+          </div>
+
+          <div class="bg-white rounded-xl border border-slate-200/90 shadow-xs p-6">
+            <h3 class="text-base font-bold text-[#142B49]">Persentase Keluhan Negatif per Aspek (${selPlatform === 'ALL' ? 'Seluruh Aplikasi' : escapeHTML(selPlatform)})</h3>
+            <p class="text-xs text-slate-500 mb-4">Garis putus-putus merah menandakan ambang batas keputusan (threshold) sebesar 30%</p>
+            <div class="h-80 relative"><canvas id="decisionThresholdChart"></canvas></div>
+          </div>
+
+          <div class="bg-white rounded-xl border border-slate-200/90 shadow-xs p-7 border-l-4 border-l-[#142B49]">
+            ${recPanelHTML}
+          </div>
+        </div>
+      `;
+    }
+
+    // --- PAGE 5: SUBJECTIVITY ANALYSIS ---
+    function renderSubjectivityHTML(data) {
+      const objCount = data.filter(d => d.subjectivity === 'Objective').length;
+      const subjCount = data.filter(d => d.subjectivity === 'Subjective').length;
+      const validTotal = objCount + subjCount || 1;
+      const objPct = ((objCount / validTotal) * 100).toFixed(1);
+      const subjPct = ((subjCount / validTotal) * 100).toFixed(1);
+      const ratio = subjCount > 0 ? (objCount / subjCount).toFixed(2) : 'N/A';
+
+      const apps = Array.from(new Set(data.map(d => d.app)));
+
+      setTimeout(() => {
+        createChart('subjDonutChart', {
+          type: 'doughnut',
+          data: {
+            labels: [`Objective (${objPct}%)`, `Subjective (${subjPct}%)`],
+            datasets: [{ data: [objCount, subjCount], backgroundColor: [COLORS.primaryBlue, COLORS.navy] }]
+          },
+          options: { responsive: true, maintainAspectRatio: false, cutout: '60%', plugins: { legend: { position: 'bottom' } } }
+        });
+
+        createChart('subjAppChart', {
+          type: 'bar',
+          data: {
+            labels: apps,
+            datasets: [
+              { label: 'Objective', data: apps.map(a => data.filter(d => d.app === a && d.subjectivity === 'Objective').length), backgroundColor: COLORS.primaryBlue },
+              { label: 'Subjective', data: apps.map(a => data.filter(d => d.app === a && d.subjectivity === 'Subjective').length), backgroundColor: COLORS.navy }
+            ]
+          },
+          options: { responsive: true, maintainAspectRatio: false, scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } } }
+        });
+
+        createChart('subjAspectChart', {
+          type: 'bar',
+          data: {
+            labels: CORE_ASPECTS,
+            datasets: [
+              { label: 'Objective', data: CORE_ASPECTS.map(asp => data.filter(d => d.aspects.includes(asp) && d.subjectivity === 'Objective').length), backgroundColor: COLORS.primaryBlue, borderRadius: 4 },
+              { label: 'Subjective', data: CORE_ASPECTS.map(asp => data.filter(d => d.aspects.includes(asp) && d.subjectivity === 'Subjective').length), backgroundColor: COLORS.navy, borderRadius: 4 }
+            ]
+          },
+          options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+        });
+      }, 0);
+
+      return `
+        <div class="space-y-6">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            ${renderKPICard('Total Ulasan Objective', objCount.toLocaleString('id-ID'), 'Berbasis fakta & kejadian spesifik', 'eye', COLORS.primaryBlue, `${objPct}%`)}
+            ${renderKPICard('Total Ulasan Subjective', subjCount.toLocaleString('id-ID'), 'Berbasis opini & ekspresi personal', 'message-square-text', COLORS.navy, `${subjPct}%`)}
+            ${renderKPICard('Proporsi Obj vs Subj', `${objPct}% : ${subjPct}%`, 'Distribusi label asli dataset', 'layers', COLORS.positiveGreen)}
+            ${renderKPICard('Rasio Objective / Subjective', `${ratio} : 1`, 'Perbandingan objektif thd subjektif', 'target', COLORS.neutralOrange)}
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="bg-white rounded-xl border border-slate-200/90 shadow-xs p-6">
+              <h3 class="text-base font-bold text-[#142B49]">Objective vs Subjective</h3>
+              <p class="text-xs text-slate-500 mb-3">Proporsi keseluruhan dataset</p>
+              <div class="h-64 relative"><canvas id="subjDonutChart"></canvas></div>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200/90 shadow-xs p-6">
+              <h3 class="text-base font-bold text-[#142B49]">Subjektivitas per Aplikasi</h3>
+              <p class="text-xs text-slate-500 mb-3">Distribusi pada tiap platform</p>
+              <div class="h-64 relative"><canvas id="subjAppChart"></canvas></div>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200/90 shadow-xs p-6">
+              <h3 class="text-base font-bold text-[#142B49]">Subjektivitas per Aspek</h3>
+              <p class="text-xs text-slate-500 mb-3">Perbandingan pada 5 aspek layanan</p>
+              <div class="h-64 relative"><canvas id="subjAspectChart"></canvas></div>
+            </div>
+          </div>
+
+          <div class="p-6 rounded-xl bg-[#EAF2FA]/50 border border-[#3979B9]/30">
+            <h3 class="text-base font-bold text-[#142B49] mb-2">Interpretasi Analisis Subjektivitas</h3>
+            <p class="text-sm text-slate-700 leading-relaxed">
+              Berdasarkan label subjektivitas asli hasil preprocessing, ulasan <strong>Subjective</strong> mencakup <strong>${subjPct}%</strong> (${subjCount.toLocaleString('id-ID')} ulasan) sedangkan ulasan <strong>Objective</strong> mencakup <strong>${objPct}%</strong> (${objCount.toLocaleString('id-ID')} ulasan). Ulasan objektif memuat deskripsi kejadian faktual seperti kendala teknis, selisih tarif, atau pembatalan yang dapat langsung ditindaklanjuti secara teknis, sementara ulasan subjektif mencerminkan sentimen emosional dan persepsi kepuasan pengguna secara menyeluruh.
+            </p>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- PAGE 6: DATA EXPLORER ---
+    function renderExplorerHTML(data) {
+      const st = appState.explorerPage;
+      const cleaned = appState.files.cleaned;
+      const apps = Array.from(new Set(data.map(d => d.app)));
+
+      let rows = data;
+      if (st.app !== 'ALL') rows = rows.filter(r => r.app === st.app);
+      if (st.rating !== 'ALL') rows = rows.filter(r => String(r.score) === st.rating);
+      if (st.sentiment !== 'ALL') rows = rows.filter(r => r.sentiment === st.sentiment);
+      if (st.aspect !== 'ALL') rows = rows.filter(r => r.aspects.includes(st.aspect));
+      if (st.subjectivity !== 'ALL') rows = rows.filter(r => r.subjectivity === st.subjectivity);
+      if (st.search.trim() !== '') {
+        const q = st.search.toLowerCase();
+        rows = rows.filter(r => r.review.toLowerCase().includes(q));
+      }
+
+      rows = [...rows].sort((a, b) => {
+        let va = a[st.sortField];
+        let vb = b[st.sortField];
+        if (typeof va === 'string') va = va.toLowerCase();
+        if (typeof vb === 'string') vb = vb.toLowerCase();
+        if (va < vb) return st.sortDir === 'asc' ? -1 : 1;
+        if (va > vb) return st.sortDir === 'asc' ? 1 : -1;
+        return 0;
+      });
+
+      const pageSize = 15;
+      const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+      if (st.page > totalPages) st.page = totalPages;
+      const paginated = rows.slice((st.page - 1) * pageSize, st.page * pageSize);
+
+      // Save current filtered rows reference for CSV export
+      window.__currentExplorerFilteredRows = rows;
+
+      return `
+        <div class="bg-white rounded-xl border border-slate-200/90 shadow-xs p-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+            <div>
+              <h2 class="text-lg font-bold text-[#142B49]">Data Explorer — Eksplorasi Dataset Terolah</h2>
+              <p class="text-sm text-slate-500 mt-0.5">Menampilkan <strong>${rows.length.toLocaleString('id-ID')}</strong> dari <strong>${data.length.toLocaleString('id-ID')}</strong> total ulasan</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              ${cleaned.status === 'Validated' && cleaned.rows.length > 0 ? `
+                <div class="inline-flex rounded-lg bg-slate-100 p-1 mr-2">
+                  <button onclick="setExplorerTab('analyzed')" class="px-3 py-1.5 rounded-md text-xs font-semibold ${st.sourceTab === 'analyzed' ? 'bg-white text-[#142B49] shadow-xs' : 'text-slate-600'}">Analyzed (${data.length})</button>
+                  <button onclick="setExplorerTab('cleaned')" class="px-3 py-1.5 rounded-md text-xs font-semibold ${st.sourceTab === 'cleaned' ? 'bg-white text-[#142B49] shadow-xs' : 'text-slate-600'}">Cleaned (${cleaned.rows.length})</button>
+                </div>
+              ` : ''}
+              <button onclick="resetExplorerFilters()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-200 text-slate-600 hover:bg-slate-50">
+                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Reset
+              </button>
+              <button onclick="exportFilteredCSV()" ${rows.length === 0 ? 'disabled' : ''} class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-[#142B49] text-white hover:bg-[#1e3d66] disabled:opacity-40">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i> Download CSV (${rows.length})
+              </button>
+            </div>
+          </div>
+
+          ${st.sourceTab === 'cleaned' && cleaned.status === 'Validated' ? `
+            <div class="mt-5 overflow-x-auto border border-slate-200 rounded-lg">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead class="bg-slate-50 border-b border-slate-200 font-semibold text-slate-600 uppercase">
+                  <tr>${cleaned.headers.map(h => `<th class="py-3 px-4 whitespace-nowrap">${escapeHTML(h)}</th>`).join('')}</tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${cleaned.rows.slice(0, 50).map(r => `<tr class="hover:bg-slate-50">${cleaned.headers.map(h => `<td class="py-2.5 px-4 text-slate-700 max-w-xs truncate">${escapeHTML(r[h])}</td>`).join('')}</tr>`).join('')}
+                </tbody>
+              </table>
+              <div class="p-3 bg-slate-50 text-xs text-slate-500 border-t border-slate-200">Menampilkan 50 baris pertama dari <code>dataset_cleaned.csv</code> (Total: ${cleaned.rows.length} baris).</div>
+            </div>
+          ` : `
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 my-5">
+              <input type="text" value="${escapeHTML(st.search)}" oninput="updateExplorerFilter('search', this.value)" placeholder="Cari teks ulasan..." class="lg:col-span-2 px-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-[#3979B9]" />
+              <select onchange="updateExplorerFilter('app', this.value)" class="px-2.5 py-2 text-xs border border-slate-200 rounded-lg bg-white">
+                <option value="ALL" ${st.app === 'ALL' ? 'selected' : ''}>Aplikasi: Semua</option>
+                ${apps.map(a => `<option value="${escapeHTML(a)}" ${st.app === a ? 'selected' : ''}>${escapeHTML(a)}</option>`).join('')}
+              </select>
+              <select onchange="updateExplorerFilter('rating', this.value)" class="px-2.5 py-2 text-xs border border-slate-200 rounded-lg bg-white">
+                <option value="ALL" ${st.rating === 'ALL' ? 'selected' : ''}>Rating: Semua</option>
+                ${[1, 2, 3, 4, 5].map(s => `<option value="${s}" ${st.rating === String(s) ? 'selected' : ''}>Bintang ${s}</option>`).join('')}
+              </select>
+              <select onchange="updateExplorerFilter('sentiment', this.value)" class="px-2.5 py-2 text-xs border border-slate-200 rounded-lg bg-white">
+                <option value="ALL" ${st.sentiment === 'ALL' ? 'selected' : ''}>Sentimen: Semua</option>
+                <option value="Positive" ${st.sentiment === 'Positive' ? 'selected' : ''}>Positive</option>
+                <option value="Negative" ${st.sentiment === 'Negative' ? 'selected' : ''}>Negative</option>
+                <option value="Neutral" ${st.sentiment === 'Neutral' ? 'selected' : ''}>Neutral</option>
+              </select>
+              <select onchange="updateExplorerFilter('aspect', this.value)" class="px-2.5 py-2 text-xs border border-slate-200 rounded-lg bg-white">
+                <option value="ALL" ${st.aspect === 'ALL' ? 'selected' : ''}>Aspek: Semua</option>
+                ${CORE_ASPECTS.map(a => `<option value="${a}" ${st.aspect === a ? 'selected' : ''}>${a}</option>`).join('')}
+                <option value="Lainnya / Tidak Teridentifikasi" ${st.aspect === 'Lainnya / Tidak Teridentifikasi' ? 'selected' : ''}>Lainnya / Tidak Teridentifikasi</option>
+              </select>
+            </div>
+
+            <div class="flex items-center gap-2 mb-4">
+              <span class="text-xs text-slate-500">Filter Subjektivitas:</span>
+              ${['ALL', 'Objective', 'Subjective'].map(sub => `
+                <button onclick="updateExplorerFilter('subjectivity', '${sub}')" class="px-3 py-1 rounded-full text-xs font-medium ${st.subjectivity === sub ? 'bg-[#3979B9] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">
+                  ${sub === 'ALL' ? 'Semua' : sub}
+                </button>
+              `).join('')}
+            </div>
+
+            <div class="overflow-x-auto border border-slate-200 rounded-lg">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
+                    <th onclick="sortExplorer('id')" class="py-3 px-3 cursor-pointer hover:text-[#142B49]">ID ↕</th>
+                    <th onclick="sortExplorer('app')" class="py-3 px-3 cursor-pointer hover:text-[#142B49]">Aplikasi ↕</th>
+                    <th onclick="sortExplorer('score')" class="py-3 px-3 cursor-pointer hover:text-[#142B49]">Rating ↕</th>
+                    <th class="py-3 px-4 w-2/5">Ulasan</th>
+                    <th onclick="sortExplorer('sentiment')" class="py-3 px-3 cursor-pointer hover:text-[#142B49]">Sentimen ↕</th>
+                    <th class="py-3 px-3">Aspek Keluhan</th>
+                    <th onclick="sortExplorer('subjectivity')" class="py-3 px-3 cursor-pointer hover:text-[#142B49]">Subjektivitas ↕</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-sm">
+                  ${paginated.length === 0 ? `<tr><td colspan="7" class="py-8 text-center text-slate-500">Tidak ada data yang sesuai filter.</td></tr>` :
+                    paginated.map(r => `
+                      <tr class="hover:bg-slate-50/70">
+                        <td class="py-3 px-3 text-xs text-slate-400 font-mono">#${r.id}</td>
+                        <td class="py-3 px-3 font-semibold text-[#142B49] whitespace-nowrap">${escapeHTML(r.app)}</td>
+                        <td class="py-3 px-3 whitespace-nowrap">${r.score !== null ? `<span class="text-amber-600 font-semibold">★ ${r.score}</span>` : '-'}</td>
+                        <td class="py-3 px-4 text-slate-700 leading-relaxed">${escapeHTML(r.review || '-')}</td>
+                        <td class="py-3 px-3 whitespace-nowrap">${renderSentimentBadge(r.sentiment)}</td>
+                        <td class="py-3 px-3">
+                          ${r.aspects.length > 0 ? `<div class="flex flex-wrap gap-1">${r.aspects.map(a => `<span class="px-2 py-0.5 text-xs rounded bg-[#EAF2FA] text-[#142B49] font-medium">${escapeHTML(a)}</span>`).join('')}</div>` : '<span class="text-xs text-slate-400">-</span>'}
+                        </td>
+                        <td class="py-3 px-3 whitespace-nowrap">${renderSubjectivityBadge(r.subjectivity)}</td>
+                      </tr>
+                    `).join('')
+                  }
+                </tbody>
+              </table>
+            </div>
+
+            <div class="mt-4 flex items-center justify-between text-xs text-slate-600">
+              <span>Halaman <strong>${st.page}</strong> dari <strong>${totalPages}</strong> (Menampilkan ${paginated.length} dari ${rows.length} hasil)</span>
+              <div class="flex items-center gap-2">
+                <button ${st.page <= 1 ? 'disabled' : ''} onclick="changeExplorerPage(-1)" class="px-2.5 py-1.5 rounded border border-slate-200 disabled:opacity-40 hover:bg-slate-50">Prev</button>
+                <button ${st.page >= totalPages ? 'disabled' : ''} onclick="changeExplorerPage(1)" class="px-2.5 py-1.5 rounded border border-slate-200 disabled:opacity-40 hover:bg-slate-50">Next</button>
+              </div>
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    // --- PAGE 7: DATA MANAGEMENT ---
+    function renderManagementHTML() {
+      const fileCards = [
+        { key: 'report', label: 'Preprocessing Report', filename: 'preprocessing_report.txt' },
+        { key: 'summary', label: 'Summary Analysis', filename: 'summary_analysis.csv' },
+        { key: 'analyzed', label: 'Dataset Analyzed', filename: 'dataset_analyzed.csv' },
+        { key: 'cleaned', label: 'Dataset Cleaned', filename: 'dataset_cleaned.csv' }
+      ];
+      const previewKey = appState.managementPage.previewKey;
+      const activeFile = appState.files[previewKey];
+
+      const statusBadge = (status) => {
+        if (status === 'Validated') return `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">Validated</span>`;
+        if (status === 'Invalid') return `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-800">Invalid</span>`;
+        return `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">Missing</span>`;
+      };
+
+      let previewBodyHTML = '';
+      if (activeFile.status !== 'Validated') {
+        previewBodyHTML = `<div class="py-10 text-center text-sm text-slate-500">File belum diunggah atau belum valid. Silakan unggah file pada kartu di atas.</div>`;
+      } else if (previewKey === 'report') {
+        previewBodyHTML = `<pre class="mt-4 p-5 rounded-xl bg-[#142B49] text-sky-100 font-mono text-xs leading-relaxed overflow-x-auto whitespace-pre-wrap">${escapeHTML(activeFile.rawText)}</pre>`;
+      } else {
+        previewBodyHTML = `
+          <div class="mt-4 space-y-4">
+            ${activeFile.schema ? `
+              <div class="p-4 rounded-xl bg-[#EAF2FA]/60 border border-[#3979B9]/20">
+                <p class="text-xs font-bold text-[#142B49] mb-2">Pemetaan Kolom Otomatis (Auto-Detected Schema):</p>
+                <div class="flex flex-wrap gap-2">
+                  ${Object.entries(activeFile.schema).map(([k, v]) => `
+                    <span class="px-2.5 py-1 rounded-md text-xs font-mono border ${v ? 'bg-white border-emerald-200 text-emerald-800' : 'bg-slate-100 border-slate-200 text-slate-400'}">
+                      ${k} → <strong>${escapeHTML(v || 'tidak ditemukan')}</strong>
+                    </span>
+                  `).join('')}
+                </div>
+              </div>
+            ` : ''}
+            <div>
+              <p class="text-xs font-semibold text-slate-600 mb-1.5">Daftar Lengkap Nama Kolom (${activeFile.headers.length} kolom):</p>
+              <div class="flex flex-wrap gap-1.5">
+                ${activeFile.headers.map(h => `<span class="px-2.5 py-1 rounded bg-slate-100 text-slate-700 font-mono text-xs">${escapeHTML(h)}</span>`).join('')}
+              </div>
+            </div>
+            <div class="overflow-x-auto border border-slate-200 rounded-lg">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead class="bg-slate-50 border-b border-slate-200 font-semibold text-slate-600">
+                  <tr>${activeFile.headers.map(h => `<th class="py-2.5 px-3 whitespace-nowrap">${escapeHTML(h)}</th>`).join('')}</tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${activeFile.rows.slice(0, 10).map(r => `<tr class="hover:bg-slate-50">${activeFile.headers.map(h => `<td class="py-2 px-3 text-slate-700 max-w-xs truncate">${escapeHTML(r[h])}</td>`).join('')}</tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="space-y-6">
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            ${fileCards.map(fc => {
+              const st = appState.files[fc.key];
+              return `
+                <div class="bg-white rounded-xl border border-slate-200/90 shadow-xs p-5 flex flex-col justify-between">
+                  <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                      <span class="text-xs font-bold text-[#3979B9] uppercase">${fc.label}</span>
+                      ${statusBadge(st.status)}
+                    </div>
+                    <p class="font-mono text-xs font-semibold text-[#142B49] truncate">${escapeHTML(st.fileName || fc.filename)}</p>
+                    ${st.meta ? `<div class="mt-3 text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100"><p>Baris: <strong>${st.meta.rows}</strong></p>${st.meta.cols !== undefined ? `<p>Kolom: <strong>${st.meta.cols}</strong></p>` : ''}</div>` : ''}
+                    ${st.error ? `<p class="mt-2.5 text-xs text-red-600 bg-red-50 p-2 rounded border border-red-200">${escapeHTML(st.error)}</p>` : ''}
+                  </div>
+                  <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                    <button onclick="triggerFileUpload('${fc.key}')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#EAF2FA] text-[#142B49] hover:bg-[#dce9f7]">
+                      <i data-lucide="upload" class="w-3.5 h-3.5 text-[#3979B9]"></i>
+                      <span>${st.status === 'Validated' ? 'Ganti' : 'Upload'}</span>
+                    </button>
+                    ${st.status === 'Validated' ? `
+                      <button onclick="setManagementPreview('${fc.key}')" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg ${previewKey === fc.key ? 'bg-[#142B49] text-white' : 'text-slate-600 hover:bg-slate-100'}">Preview</button>
+                    ` : ''}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="bg-white rounded-xl border border-slate-200/90 shadow-xs p-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+              <div>
+                <h3 class="text-base font-bold text-[#142B49]">Inspeksi Struktur & Pratinjau File: ${fileCards.find(f => f.key === previewKey)?.label}</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Validasi skema kolom otomatis dan pemeriksaan isi file mentah</p>
+              </div>
+              ${appState.normalizedData.length > 0 ? `
+                <button onclick="downloadProcessedDataset()" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-[#16A36A] text-white hover:bg-emerald-700">
+                  <i data-lucide="download" class="w-3.5 h-3.5"></i> Download Dataset Terproses
+                </button>
+              ` : ''}
+            </div>
+            ${previewBodyHTML}
+          </div>
+
+          <div class="bg-white rounded-xl border border-slate-200/90 shadow-xs p-6">
+            <div class="flex items-center gap-2 mb-4">
+              <i data-lucide="book-open" class="w-5 h-5 text-[#3979B9]"></i>
+              <h3 class="text-base font-bold text-[#142B49]">Metodologi Penelitian & Logika Perhitungan</h3>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-slate-600 leading-relaxed">
+              <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+                <p class="font-bold text-[#142B49]">1. Sumber & Cakupan Data</p>
+                <p>Data berasal dari ulasan pengguna aplikasi layanan transportasi online di Indonesia (<strong>Gojek</strong>, <strong>Grab</strong>, dan <strong>Maxim</strong>) hasil preprocessing Google Colab.</p>
+                <p class="font-bold text-[#142B49] pt-1">2. Definisi Sentimen & Subjektivitas</p>
+                <p>Sentimen dikategorikan menjadi <em>Positive</em>, <em>Negative</em>, dan <em>Neutral</em>. Subjektivitas mempertahankan label asli dataset (<em>Objective</em> vs <em>Subjective</em>).</p>
+              </div>
+              <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+                <p class="font-bold text-[#142B49]">3. Formula Persentase Aspek Keluhan Negatif</p>
+                <p><code>Persentase Aspek = (Kemunculan Aspek pada Ulasan Negatif / Total Kemunculan 5 Aspek Utama pada Ulasan Negatif) × 100%</code>. Duplikasi aspek yang sama dalam satu ulasan hanya dihitung satu kali, dan kategori <em>Lainnya</em> dipisahkan.</p>
+                <p class="font-bold text-[#142B49] pt-1">4. Perbandingan Proporsional Antar Aplikasi</p>
+                <p>Perbandingan kualitas layanan menggunakan persentase masing-masing aplikasi dengan denominator platform terkait.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 6. INTERACTION CONTROLLERS
+    // =========================================================================
+
+    function navigateTo(pageId) {
+      appState.activePage = pageId;
+      document.getElementById('sidebarNav').classList.add('hidden');
+      renderApp();
+    }
+
+    function updateSentimentFilter(field, value) {
+      appState.sentimentPage[field] = value;
+      appState.sentimentPage.page = 1;
+      renderApp();
+    }
+
+    function cycleSentimentSort() {
+      const cur = appState.sentimentPage.sort;
+      appState.sentimentPage.sort = cur === 'none' ? 'desc' : cur === 'desc' ? 'asc' : 'none';
+      renderApp();
+    }
+
+    function changeSentimentPage(delta) {
+      appState.sentimentPage.page += delta;
+      renderApp();
+    }
+
+    function selectComplaintAspect(aspect) {
+      appState.complaintPage.selectedAspect = aspect;
+      renderApp();
+    }
+
+    function selectDecisionPlatform(platform) {
+      appState.decisionPage.selectedPlatform = platform;
+      renderApp();
+    }
+
+    function setExplorerTab(tab) {
+      appState.explorerPage.sourceTab = tab;
+      renderApp();
+    }
+
+    function updateExplorerFilter(field, value) {
+      appState.explorerPage[field] = value;
+      appState.explorerPage.page = 1;
+      renderApp();
+    }
+
+    function sortExplorer(field) {
+      if (appState.explorerPage.sortField === field) {
+        appState.explorerPage.sortDir = appState.explorerPage.sortDir === 'asc' ? 'desc' : 'asc';
+      } else {
+        appState.explorerPage.sortField = field;
+        appState.explorerPage.sortDir = 'asc';
+      }
+      renderApp();
+    }
+
+    function changeExplorerPage(delta) {
+      appState.explorerPage.page += delta;
+      renderApp();
+    }
+
+    function resetExplorerFilters() {
+      appState.explorerPage = {
+        ...appState.explorerPage,
+        app: 'ALL', rating: 'ALL', sentiment: 'ALL', aspect: 'ALL', subjectivity: 'ALL', search: '', page: 1
+      };
+      renderApp();
+    }
+
+    function setManagementPreview(key) {
+      appState.managementPage.previewKey = key;
+      renderApp();
+    }
+
+    function triggerCSVDownload(filename, headers, rowsArray) {
+      const lines = [headers.join(','), ...rowsArray.map(r => r.join(','))];
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function exportFilteredCSV() {
+      const rows = window.__currentExplorerFilteredRows || [];
+      if (!rows.length) return;
+      triggerCSVDownload(
+        `transport_insight_filtered_${rows.length}_rows.csv`,
+        ['ID', 'Aplikasi', 'Rating', 'Ulasan', 'Sentimen', 'Aspek_Keluhan', 'Subjektivitas'],
+        rows.map(r => [
+          r.id,
+          `"${String(r.app).replace(/"/g, '""')}"`,
+          r.score ?? '',
+          `"${String(r.review).replace(/"/g, '""')}"`,
+          `"${r.sentiment}"`,
+          `"${r.aspects.join('; ')}"`,
+          `"${r.subjectivity}"`
+        ])
+      );
+    }
+
+    function downloadProcessedDataset() {
+      const rows = appState.normalizedData;
+      if (!rows.length) return;
+      triggerCSVDownload(
+        'transport_insight_processed_dataset.csv',
+        ['id', 'app', 'score', 'review', 'sentiment', 'complaint_aspects_normalized', 'subjectivity'],
+        rows.map(r => [
+          r.id,
+          `"${r.app}"`,
+          r.score ?? '',
+          `"${String(r.review).replace(/"/g, '""')}"`,
+          `"${r.sentiment}"`,
+          `"${r.aspects.join(';')}"`,
+          `"${r.subjectivity}"`
+        ])
+      );
+    }
+
+    // Global Filter Events
+    document.getElementById('globalAppFilter').addEventListener('change', (e) => {
+      appState.globalAppFilter = e.target.value;
+      renderApp();
+    });
+
+    document.getElementById('resetGlobalFilterBtn').addEventListener('click', () => {
+      appState.globalAppFilter = 'ALL';
+      document.getElementById('globalAppFilter').value = 'ALL';
+      renderApp();
+    });
+
+    document.getElementById('mobileMenuBtn').addEventListener('click', () => {
+      document.getElementById('sidebarNav').classList.toggle('hidden');
+    });
+
+    // =========================================================================
+    // 7. MAIN RENDER LOOP
+    // =========================================================================
+
+    function renderApp() {
+      destroyAllCharts();
+
+      const isReady = appState.files.analyzed.status === 'Validated' && appState.normalizedData.length > 0;
+      const currentNav = NAV_ITEMS.find(n => n.id === appState.activePage) || NAV_ITEMS[0];
+
+      // 1. Render Sidebar Navigation
+      document.getElementById('sidebarNav').innerHTML = NAV_ITEMS.map(item => {
+        const active = item.id === appState.activePage;
+        return `
+          <button onclick="navigateTo('${item.id}')" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all ${active ? 'bg-[#142B49] text-white shadow-xs' : 'text-slate-600 hover:bg-[#EAF2FA]/60 hover:text-[#142B49]'}">
+            <i data-lucide="${item.icon}" class="w-4 h-4 shrink-0 ${active ? 'text-sky-300' : 'text-slate-400'}"></i>
+            <span>${item.label}</span>
+          </button>
+        `;
+      }).join('');
+
+      // 2. Render Sidebar File Status
+      const validCount = Object.values(appState.files).filter(f => f.status === 'Validated').length;
+      document.getElementById('sidebarFileStatus').innerHTML = `
+        <p class="font-bold text-[#142B49] mb-2 flex items-center justify-between">
+          <span>Status File Dataset</span>
+          <span class="text-[10px] text-slate-400">${validCount}/4 Valid</span>
+        </p>
+        <div class="space-y-1.5">
+          ${[
+            { key: 'analyzed', label: 'dataset_analyzed.csv' },
+            { key: 'summary', label: 'summary_analysis.csv' },
+            { key: 'cleaned', label: 'dataset_cleaned.csv' },
+            { key: 'report', label: 'preprocessing_report.txt' }
+          ].map(f => {
+            const ok = appState.files[f.key].status === 'Validated';
+            return `
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="text-slate-600 truncate max-w-[140px]">${f.label}</span>
+                <span class="font-semibold ${ok ? 'text-emerald-600' : 'text-slate-400'}">${ok ? '● Ready' : '○ Missing'}</span>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+      // 3. Render Header State
+      document.getElementById('pageTitle').textContent = currentNav.label;
+      document.getElementById('pageSubtitle').textContent = currentNav.desc;
+
+      const statusBadge = document.getElementById('datasetStatusBadge');
+      if (isReady) {
+        statusBadge.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
+        statusBadge.innerHTML = `<i data-lucide="check-circle-2" class="w-3 h-3"></i> ${appState.normalizedData.length.toLocaleString('id-ID')} Ulasan Aktif`;
+      } else {
+        statusBadge.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200';
+        statusBadge.innerHTML = `<i data-lucide="alert-circle" class="w-3 h-3"></i> Menunggu Dataset`;
+      }
+
+      const globalSelect = document.getElementById('globalAppFilter');
+      globalSelect.disabled = !isReady;
+      const resetBtn = document.getElementById('resetGlobalFilterBtn');
+      if (appState.globalAppFilter !== 'ALL') {
+        resetBtn.classList.remove('hidden');
+      } else {
+        resetBtn.classList.add('hidden');
+      }
+
+      // 4. Render Main Content
+      const mainContainer = document.getElementById('mainContent');
+      const scopedData = getScopedData();
+
+      if (!isReady && appState.activePage !== 'management') {
+        mainContainer.innerHTML = renderOnboardingHTML();
+      } else {
+        switch (appState.activePage) {
+          case 'overview':
+            mainContainer.innerHTML = renderOverviewHTML(scopedData);
+            break;
+          case 'sentiment':
+            mainContainer.innerHTML = renderSentimentHTML(scopedData);
+            break;
+          case 'complaint':
+            mainContainer.innerHTML = renderComplaintHTML(scopedData);
+            break;
+          case 'decision':
+            mainContainer.innerHTML = renderDecisionHTML(appState.normalizedData);
+            break;
+          case 'subjectivity':
+            mainContainer.innerHTML = renderSubjectivityHTML(scopedData);
+            break;
+          case 'explorer':
+            mainContainer.innerHTML = renderExplorerHTML(scopedData);
+            break;
+          case 'management':
+            mainContainer.innerHTML = renderManagementHTML();
+            break;
+        }
+      }
+
+      // Re-initialize Lucide icons
+      if (window.lucide) {
+        lucide.createIcons();
+      }
+    }
+
+    // Initial render on load
+    window.addEventListener('DOMContentLoaded', () => {
+      renderApp();
+    });
+  </script>
+</body>
+</html>
