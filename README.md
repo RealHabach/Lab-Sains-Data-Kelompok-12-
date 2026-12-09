@@ -1,4 +1,4 @@
-# Tugas Lab Sains Data – Kelompok 12
+# Proyek Lab Sains Data – Kelompok 12
 
 Repository ini merupakan dokumentasi proyek **Analisis Keluhan & Pengalaman Pengguna Transportasi Online di Indonesia** untuk memenuhi tugas Laboratorium Sains Data, Program Studi Bisnis Digital, Fakultas Ekonomika dan Bisnis, Universitas Diponegoro.
 
